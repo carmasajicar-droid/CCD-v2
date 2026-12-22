@@ -1,0 +1,28 @@
+{
+  "schema": 2,
+  "id": "ccd-glue",
+  "type": "fx",
+  "name": "Bus - Pocket Glue",
+  "author": "Codex Cora",
+  "folder": "CCD Essentials",
+  "tags": "Tight, Punchy",
+  "description": "Поджимает самые громкие удары.",
+  "date": "2026-12-20",
+  "data": {
+    "shape": {
+      "rack": {
+        "master": {
+          "fx": [
+            0,
+            0.68,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

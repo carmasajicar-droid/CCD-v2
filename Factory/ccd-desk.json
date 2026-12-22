@@ -1,0 +1,28 @@
+{
+  "schema": 2,
+  "id": "ccd-desk",
+  "type": "fx",
+  "name": "Bus - Velvet Desk",
+  "author": "Codex Cora",
+  "folder": "CCD Essentials",
+  "tags": "Warm, Vintage",
+  "description": "Лёгкое сжатие и тёплая сатурация.",
+  "date": "2026-12-20",
+  "data": {
+    "shape": {
+      "rack": {
+        "master": {
+          "fx": [
+            0,
+            0.34,
+            0,
+            0.1,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

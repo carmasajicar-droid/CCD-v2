@@ -1,0 +1,48 @@
+{
+  "schema": 2,
+  "id": "ccd-glass",
+  "type": "sound",
+  "name": "Hats - Satin",
+  "author": "Codex Cora",
+  "folder": "CCD Essentials",
+  "tags": "Soft, Dark",
+  "description": "Мягкие тарелки и приглушённый верх хэтов.",
+  "date": "2026-12-20",
+  "data": {
+    "shape": {
+      "default": {
+        "tune": 0,
+        "end": 1,
+        "fadeOut": 0,
+        "strip": {
+          "filters": []
+        }
+      },
+      "categories": {
+        "Hat": {
+          "tune": -0.7,
+          "strip": {
+            "filters": [
+              {
+                "type": 1,
+                "hz": 8700,
+                "q": 0.64
+              }
+            ]
+          }
+        },
+        "Cymbal": {
+          "strip": {
+            "filters": [
+              {
+                "type": 1,
+                "hz": 9700,
+                "q": 0.62
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

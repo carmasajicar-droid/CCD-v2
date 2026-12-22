@@ -1,0 +1,29 @@
+{
+  "schema": 2,
+  "id": "ccd-orbit",
+  "type": "mod",
+  "name": "Motion - Orbit",
+  "author": "Codex Cora",
+  "folder": "CCD Essentials",
+  "tags": "Wide, Modern",
+  "description": "Медленное движение панорамы мастер-шины.",
+  "date": "2026-12-20",
+  "data": {
+    "shape": {
+      "rack": {
+        "lfoHz": 0.26,
+        "master": {
+          "mods": [
+            {
+              "source": 1,
+              "target": 1,
+              "amount": 0.37,
+              "curve": 1,
+              "slot": 0
+            }
+          ]
+        }
+      }
+    }
+  }
+}

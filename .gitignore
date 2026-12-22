@@ -1,0 +1,14 @@
+/build*/
+/deps/
+/Audio/
+/Database/
+/MIDI/
+/Photos/
+/Preview/
+/Report.html
+/Tests.xml
+/Factory.html
+/CCD-AB.wav
+/*.exe
+/*.vst3/
+/*.log

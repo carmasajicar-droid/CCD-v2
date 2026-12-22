@@ -1,0 +1,29 @@
+{
+  "schema": 2,
+  "id": "ccd-room",
+  "type": "fx",
+  "name": "Room - Brick",
+  "author": "Codex Cora",
+  "folder": "CCD Essentials",
+  "tags": "Roomy, Modern",
+  "description": "Короткое отражение небольшой комнаты.",
+  "date": "2026-12-20",
+  "data": {
+    "shape": {
+      "rack": {
+        "master": {
+          "fx": [
+            0,
+            0.16,
+            0,
+            0,
+            0,
+            0.24,
+            0
+          ],
+          "roomSize": 0.2
+        }
+      }
+    }
+  }
+}

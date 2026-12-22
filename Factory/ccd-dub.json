@@ -1,0 +1,30 @@
+{
+  "schema": 2,
+  "id": "ccd-dub",
+  "type": "fx",
+  "name": "Delay - Dotted",
+  "author": "Codex Cora",
+  "folder": "CCD Essentials",
+  "tags": "Wide, Glitchy",
+  "description": "Стереоэхо с задержкой 375 мс.",
+  "date": "2026-12-20",
+  "data": {
+    "shape": {
+      "rack": {
+        "master": {
+          "fx": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0.21
+          ],
+          "delayMs": 375,
+          "feedback": 0.32
+        }
+      }
+    }
+  }
+}

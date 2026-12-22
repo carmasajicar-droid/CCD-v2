@@ -1,0 +1,73 @@
+{
+  "id": "ccd-f8-glue-3",
+  "type": "fx",
+  "schema": 2,
+  "name": "Общая шина - Плотный грув",
+  "tags": "Drum Bus Glue, Compression, Мастер, Сильная",
+  "description": "Компрессор сближает пики ударов, лёгкое насыщение подчёркивает тихие детали.",
+  "author": "Codex Cora",
+  "date": "2026-12-21T01:22:21.686+04:00",
+  "data": {
+    "shape": {
+      "rack": {
+        "bus": [],
+        "returns": [],
+        "master": {
+          "parallel": false,
+          "fx": [
+            0.0,
+            0.73000002,
+            0.0,
+            0.17999999,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "send2": 0.0,
+          "feedback": 0.36000001,
+          "delayMs": 250.0,
+          "roomSize": 0.55000001,
+          "trim": 0.94,
+          "filters": [
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            },
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            }
+          ],
+          "mods": []
+        },
+        "macros": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "lfoHz": 1.0,
+        "attackMs": 0.0,
+        "decayMs": 350.0,
+        "keepTails": true
+      },
+      "onlyMaster": true
+    }
+  },
+  "folder": "CCD FX"
+}

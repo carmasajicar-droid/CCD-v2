@@ -1,0 +1,35 @@
+{
+  "schema": 2,
+  "id": "ccd-lift",
+  "type": "sound",
+  "name": "Snare - High Wire",
+  "author": "Codex Cora",
+  "folder": "CCD Essentials",
+  "tags": "Bright, Punchy",
+  "description": "Поднимает строй малого и хлопков, укорачивает томы.",
+  "date": "2026-12-20",
+  "data": {
+    "shape": {
+      "default": {
+        "tune": 0,
+        "end": 1,
+        "fadeOut": 0,
+        "strip": {
+          "filters": []
+        }
+      },
+      "categories": {
+        "Snare": {
+          "tune": 2.4
+        },
+        "Clap": {
+          "tune": 1.6
+        },
+        "Tom": {
+          "end": 0.74,
+          "fadeOut": 125
+        }
+      }
+    }
+  }
+}

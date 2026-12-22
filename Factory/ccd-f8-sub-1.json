@@ -1,0 +1,114 @@
+{
+  "id": "ccd-f8-sub-1",
+  "type": "fx",
+  "schema": 2,
+  "name": "Бочка - Опора",
+  "tags": "Kick Sub Enhancer, Bass, Kick, Лёгкая",
+  "description": "Только шина бочки. Резонансный низ смешивается с широкой полосой атаки.",
+  "author": "Codex Cora",
+  "date": "2026-12-21T01:22:23.922+04:00",
+  "data": {
+    "shape": {
+      "rack": {
+        "bus": [
+          {
+            "parallel": true,
+            "fx": [
+              0.0,
+              0.36000001,
+              0.0,
+              0.18000001,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "trim": 0.81999999,
+            "filters": [
+              {
+                "type": 1,
+                "hz": 96.0,
+                "q": 1.29999995
+              },
+              {
+                "type": 1,
+                "hz": 15500.0,
+                "q": 0.69999999
+              }
+            ],
+            "mods": [],
+            "slot": 0
+          }
+        ],
+        "returns": [],
+        "master": {
+          "parallel": false,
+          "fx": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "send2": 0.0,
+          "feedback": 0.36000001,
+          "delayMs": 250.0,
+          "roomSize": 0.55000001,
+          "filters": [
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            },
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            }
+          ],
+          "mods": []
+        },
+        "macros": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "lfoHz": 1.0,
+        "attackMs": 0.0,
+        "decayMs": 350.0,
+        "keepTails": true
+      },
+      "onlyBus": 0,
+      "includeFilters": true
+    }
+  },
+  "folder": "CCD FX"
+}

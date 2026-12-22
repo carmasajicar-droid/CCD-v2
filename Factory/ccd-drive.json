@@ -1,0 +1,31 @@
+{
+  "schema": 2,
+  "id": "ccd-drive",
+  "type": "mod",
+  "name": "Macro - Colour",
+  "author": "Codex Cora",
+  "folder": "CCD Essentials",
+  "tags": "Warm, Vintage",
+  "description": "Первый макрос управляет насыщением мастер-шины.",
+  "date": "2026-12-20",
+  "data": {
+    "macroNames": [
+      "Цвет"
+    ],
+    "shape": {
+      "rack": {
+        "master": {
+          "mods": [
+            {
+              "source": 5,
+              "target": 7,
+              "amount": 0.32,
+              "curve": 1,
+              "slot": 0
+            }
+          ]
+        }
+      }
+    }
+  }
+}

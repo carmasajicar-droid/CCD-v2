@@ -1,0 +1,73 @@
+{
+  "palette": {
+    "chassis": "1B1B1E",
+    "black": "0B0B0C",
+    "steel-grey": "8E9093",
+    "steel-light": "C4C7CA",
+    "steel-dark": "5A5C60",
+    "bone": "FCF0D6",
+    "pure-white": "F4F4F2",
+    "crimson-lacquer": "BD0023",
+    "signal-red": "D7263D",
+    "crimson-bright": "FF5A5F",
+    "crimson-deep": "7A0F14",
+    "ice": "4FD8E6",
+    "amber": "FFB000",
+    "signal-green": "3DDC84",
+    "pale-gold": "E8C872",
+    "violet": "B499FF",
+    "pad": "27272B",
+    "crt": "0A0506",
+    "white": "FFFFFF",
+    "zero": "000000"
+  },
+  "pitch": 5,
+  "strength": 0.32,
+  "dim": 0.35,
+  "legend": 16,
+  "small": 14,
+  "radius": 5,
+  "gap": 8,
+  "themes": [
+    {
+      "name": "Crimson Chrome",
+      "body": "chassis",
+      "ink": "bone",
+      "plate": "steel-light",
+      "engrave": "black",
+      "trace": "crimson-bright",
+      "secondary": "crimson-bright",
+      "flat": false
+    },
+    {
+      "name": "Bone & Steel",
+      "body": "bone",
+      "ink": "black",
+      "plate": "steel-light",
+      "engrave": "black",
+      "trace": "pure-white",
+      "secondary": "pure-white",
+      "flat": false
+    },
+    {
+      "name": "Blackout",
+      "body": "black",
+      "ink": "bone",
+      "plate": "chassis",
+      "engrave": "pure-white",
+      "trace": "crimson-bright",
+      "secondary": "ice",
+      "flat": false
+    },
+    {
+      "name": "High Contrast",
+      "body": "zero",
+      "ink": "white",
+      "plate": "chassis",
+      "engrave": "pure-white",
+      "trace": "white",
+      "secondary": "white",
+      "flat": true
+    }
+  ]
+}

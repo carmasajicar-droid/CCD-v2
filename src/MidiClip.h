@@ -1,0 +1,38 @@
+#pragma once
+#include <juce_core/juce_core.h>
+#include <array>
+#include <vector>
+
+namespace ccd {
+using juce::MemoryBlock;
+using juce::Result;
+using juce::String;
+
+struct ClipHit {
+    double beat=0,length=.25;
+    int note=60,velocity=100,channel=10,track=0;
+};
+struct ClipTempo { double beat=0,seconds=0,bpm=120; };
+struct ClipMeter { double beat=0; int numerator=4,denominator=4; };
+struct MidiClip {
+    String name;
+    std::vector<ClipHit> hits;
+    double endBeat=4;
+    int track=-1,channel=0;
+    bool pitched=false;
+    std::vector<String> tracks;
+    std::vector<ClipTempo> tempos{{}};
+    std::vector<ClipMeter> meters{{}};
+    int ppq=960; // SMPTE clips are converted to quarter notes before playback.
+    double secondsAt(double beat) const;
+    double beatAt(double seconds) const;
+    double bpmAt(double beat) const;
+    double barAt(double beat) const;
+    bool accepts(const ClipHit& h) const {
+        return (track<0||track==h.track)&&(channel==0||channel==h.channel);
+    }
+};
+// Non-realtime only. On failure the destination is unchanged.
+Result parseClip(const MemoryBlock&,MidiClip&);
+Result writeClip(const MidiClip&,MemoryBlock&,const std::array<int,128>& remap);
+}

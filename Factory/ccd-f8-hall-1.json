@@ -1,0 +1,74 @@
+{
+  "id": "ccd-f8-hall-1",
+  "type": "fx",
+  "schema": 2,
+  "name": "Зал - Сцена",
+  "tags": "Hall, Reverb, Мастер, Лёгкая",
+  "description": "Длинный рассеянный хвост и широкие отражения отодвигают установку.",
+  "author": "Codex Cora",
+  "date": "2026-12-21T01:22:22.821+04:00",
+  "data": {
+    "shape": {
+      "rack": {
+        "bus": [],
+        "returns": [],
+        "master": {
+          "parallel": false,
+          "fx": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.25,
+            0.0
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "send2": 0.0,
+          "feedback": 0.36000001,
+          "delayMs": 250.0,
+          "roomSize": 0.81,
+          "width": 1.14999998,
+          "trim": 0.85000002,
+          "filters": [
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            },
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            }
+          ],
+          "mods": []
+        },
+        "macros": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "lfoHz": 1.0,
+        "attackMs": 0.0,
+        "decayMs": 350.0,
+        "keepTails": true
+      },
+      "onlyMaster": true
+    }
+  },
+  "folder": "CCD FX"
+}

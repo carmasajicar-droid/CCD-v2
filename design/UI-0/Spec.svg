@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1140" font-family="Arial" fill="#FCF0D6"><rect width="900" height="1140" fill="#1B1B1E"/><text x="44" y="68" font-size="40" fill="#FCF0D6">CCD  /  Crimson Chrome</text>
+<text x="752" y="64" font-size="17" fill="#FCF0D6">UI–0   01/01</text>
+<text x="44" y="112" font-size="17" fill="#FCF0D6">A   Red Phosphor       •       B   Bone &amp; Steel / Mono White       •       C   Blackout / Red + Ice</text>
+<rect x="44" y="145" width="24" height="18" fill="#1B1B1E" stroke="#777"/><text x="78" y="160" font-size="15" fill="#FCF0D6">chassis  #1B1B1E</text>
+<rect x="321" y="145" width="24" height="18" fill="#0B0B0C" stroke="#777"/><text x="355" y="160" font-size="15" fill="#FCF0D6">black  #0B0B0C</text>
+<rect x="598" y="145" width="24" height="18" fill="#8E9093" stroke="#777"/><text x="632" y="160" font-size="15" fill="#FCF0D6">steel-grey  #8E9093</text>
+<rect x="44" y="187" width="24" height="18" fill="#C4C7CA" stroke="#777"/><text x="78" y="202" font-size="15" fill="#FCF0D6">steel-light  #C4C7CA</text>
+<rect x="321" y="187" width="24" height="18" fill="#5A5C60" stroke="#777"/><text x="355" y="202" font-size="15" fill="#FCF0D6">steel-dark  #5A5C60</text>
+<rect x="598" y="187" width="24" height="18" fill="#FCF0D6" stroke="#777"/><text x="632" y="202" font-size="15" fill="#FCF0D6">bone  #FCF0D6</text>
+<rect x="44" y="229" width="24" height="18" fill="#F4F4F2" stroke="#777"/><text x="78" y="244" font-size="15" fill="#FCF0D6">pure-white  #F4F4F2</text>
+<rect x="321" y="229" width="24" height="18" fill="#BD0023" stroke="#777"/><text x="355" y="244" font-size="15" fill="#FCF0D6">crimson-lacquer  #BD0023</text>
+<rect x="598" y="229" width="24" height="18" fill="#D7263D" stroke="#777"/><text x="632" y="244" font-size="15" fill="#FCF0D6">signal-red  #D7263D</text>
+<rect x="44" y="271" width="24" height="18" fill="#FF5A5F" stroke="#777"/><text x="78" y="286" font-size="15" fill="#FCF0D6">crimson-bright  #FF5A5F</text>
+<rect x="321" y="271" width="24" height="18" fill="#7A0F14" stroke="#777"/><text x="355" y="286" font-size="15" fill="#FCF0D6">crimson-deep  #7A0F14</text>
+<rect x="598" y="271" width="24" height="18" fill="#4FD8E6" stroke="#777"/><text x="632" y="286" font-size="15" fill="#FCF0D6">ice  #4FD8E6</text>
+<rect x="44" y="313" width="24" height="18" fill="#FFB000" stroke="#777"/><text x="78" y="328" font-size="15" fill="#FCF0D6">amber  #FFB000</text>
+<rect x="321" y="313" width="24" height="18" fill="#3DDC84" stroke="#777"/><text x="355" y="328" font-size="15" fill="#FCF0D6">signal-green  #3DDC84</text>
+<rect x="598" y="313" width="24" height="18" fill="#E8C872" stroke="#777"/><text x="632" y="328" font-size="15" fill="#FCF0D6">pale-gold  #E8C872</text>
+<rect x="44" y="355" width="24" height="18" fill="#9B7BFF" stroke="#777"/><text x="78" y="370" font-size="15" fill="#FCF0D6">violet  #9B7BFF</text>
+<rect x="321" y="355" width="24" height="18" fill="#0A0506" stroke="#777"/><text x="355" y="370" font-size="15" fill="#FCF0D6">phosphor-bg  #0A0506</text>
+<rect x="598" y="355" width="24" height="18" fill="#27272B" stroke="#777"/><text x="632" y="370" font-size="15" fill="#FCF0D6">pad  #27272B</text>
+<text x="44" y="438" font-size="23" fill="#FF5A5F">Геометрия</text>
+<text x="44" y="472" font-size="16" fill="#FCF0D6">1100 × 700  •  75–200 %  •  шаг 4 / 8 / 12 / 16 / 24 px  •  поля 24 px  •  экран 40 %</text>
+<text x="44" y="506" font-size="16" fill="#FCF0D6">Радиусы  2 px — метки, 4 — клавиши, 8 — банк пэдов, 15 — рамка CRT.</text>
+<text x="44" y="558" font-size="23" fill="#FF5A5F">Типографика</text>
+<text x="44" y="592" font-size="16" fill="#FCF0D6">Заголовок 42 px, модель 27–32, пэды 16, легенды 14, данные 12–16, цифры 24.</text>
+<text x="44" y="626" font-size="16" fill="#FCF0D6">В эскизах системные Arial / Consolas. Для сборки — узкий гротеск и моноширинный</text>
+<text x="44" y="660" font-size="16" fill="#FCF0D6">шрифт с кириллицей, цифры из сегментов. Лицензии проверить до встраивания.</text>
+<text x="44" y="712" font-size="23" fill="#FF5A5F">Материалы и сигнал</text>
+<text x="44" y="746" font-size="16" fill="#FCF0D6">Сталь с горизонтальным зерном и фаской 1 px, чёрное стекло, сатиновый красный лак.</text>
+<text x="44" y="780" font-size="16" fill="#FCF0D6">Растр 45°, шаг 4,2 px. Полоса — лак / кость / светлая сталь / чёрный.</text>
+<text x="44" y="814" font-size="16" fill="#FCF0D6">Мелкий текст на тёмном фоне — bright. Неактивные диоды — 35 % яркости.</text>
+<text x="44" y="848" font-size="16" fill="#FCF0D6">Роль = форма + буква + цвет. Статус MIDI — зелёный, предупреждение — янтарный.</text>
+<text x="44" y="900" font-size="23" fill="#FF5A5F">Экран  /  F1–F6</text>
+<text x="44" y="934" font-size="16" fill="#FCF0D6">F1   Machine — аппарат, категории и замены       F2   Wave — волна, границы и огибающая</text>
+<text x="44" y="968" font-size="16" fill="#FCF0D6">F3   Spectrum — спектр и фаза                           F4   Scope — осциллограф и X–Y</text>
+<text x="44" y="1002" font-size="16" fill="#FCF0D6">F5   Steps — шаги паттерна или MIDI                   F6   Sound Map — карта звуков</text>
+<text x="44" y="1036" font-size="16" fill="#FCF0D6">Палитры CRT независимы от корпуса. Четвёртая палитра — Steel Mono.</text>
+<text x="44" y="1070" font-size="16" fill="#FCF0D6">Дополнительно — импорт MIDI, заставка и режим высокой контрастности.</text>
+</svg>

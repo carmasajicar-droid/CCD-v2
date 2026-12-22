@@ -1,0 +1,74 @@
+{
+  "id": "ccd-f8-ping-1",
+  "type": "fx",
+  "schema": 2,
+  "name": "Пинг-понг - Короткий пас",
+  "tags": "Ping-Pong Delay, Stereo, Мастер, Лёгкая",
+  "description": "Первое эхо слева, последующие повторы по очереди переходят между каналами.",
+  "author": "Codex Cora",
+  "date": "2026-12-21T01:22:23.246+04:00",
+  "data": {
+    "shape": {
+      "rack": {
+        "bus": [],
+        "returns": [],
+        "master": {
+          "parallel": false,
+          "fx": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.22
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "send2": 0.0,
+          "feedback": 0.31999999,
+          "delayMs": 145.0,
+          "roomSize": 0.55000001,
+          "trim": 0.77999997,
+          "ping": 1.0,
+          "filters": [
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            },
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            }
+          ],
+          "mods": []
+        },
+        "macros": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "lfoHz": 1.0,
+        "attackMs": 0.0,
+        "decayMs": 350.0,
+        "keepTails": true
+      },
+      "onlyMaster": true
+    }
+  },
+  "folder": "CCD FX"
+}

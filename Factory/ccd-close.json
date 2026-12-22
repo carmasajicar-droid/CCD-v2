@@ -1,0 +1,37 @@
+{
+  "schema": 2,
+  "id": "ccd-close",
+  "type": "sound",
+  "name": "Drums - Close Cut",
+  "author": "Codex Cora",
+  "folder": "CCD Essentials",
+  "tags": "Tight, Dry",
+  "description": "Короткие хвосты бочки, малого и хэтов.",
+  "date": "2026-12-20",
+  "data": {
+    "shape": {
+      "default": {
+        "tune": 0,
+        "end": 1,
+        "fadeOut": 0,
+        "strip": {
+          "filters": []
+        }
+      },
+      "categories": {
+        "Kick": {
+          "end": 0.62,
+          "fadeOut": 95
+        },
+        "Snare": {
+          "end": 0.52,
+          "fadeOut": 94
+        },
+        "Hat": {
+          "end": 0.55,
+          "fadeOut": 42
+        }
+      }
+    }
+  }
+}

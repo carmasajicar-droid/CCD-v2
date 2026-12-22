@@ -1,0 +1,31 @@
+{
+  "schema": 2,
+  "id": "ccd-snare",
+  "type": "fx",
+  "name": "Snare - Small Plate",
+  "author": "Codex Cora",
+  "folder": "CCD Essentials",
+  "tags": "Roomy, Bright",
+  "description": "Только малый получает реверберацию.",
+  "date": "2026-12-20",
+  "data": {
+    "shape": {
+      "categories": {
+        "Snare": {
+          "strip": {
+            "fx": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0.3,
+              0
+            ],
+            "roomSize": 0.53
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,893 @@
+{
+  "id": "ccd-s8-tape-6",
+  "type": "sound",
+  "schema": 2,
+  "name": "Лента - Затёртая кассета",
+  "tags": "Vintage, Tape, Warm",
+  "description": "Насыщение, мягкий верх и небольшое изменение высоты между ударами. Фильтр ЦАП 6066 Гц.",
+  "author": "Codex Cora",
+  "date": "2026-12-21T01:22:17.194+04:00",
+  "data": {
+    "shape": {
+      "default": {
+        "gain": 1.0,
+        "pan": 0.0,
+        "mute": false,
+        "solo": false,
+        "output": 0,
+        "send": 0.0,
+        "feel": {
+          "outputDb": 0.0,
+          "curve": 0,
+          "lowpass": 0.0,
+          "tilt": 0.0,
+          "transient": 0.0,
+          "human": false,
+          "cents": 4.0,
+          "levelDb": 0.60000002,
+          "offsetMs": 0.64999998,
+          "hardware": false,
+          "bits": 12.0,
+          "rateHz": 26000.0,
+          "dacHz": 12000.0,
+          "drive": 0.12,
+          "wet": 1.0
+        },
+        "tune": 0.0,
+        "start": 0.0,
+        "end": 1.0,
+        "fadeIn": 0.0,
+        "fadeOut": 0.0,
+        "reverse": false,
+        "mode": 0,
+        "root": 60,
+        "choke": 0,
+        "bus": 5,
+        "strip": {
+          "parallel": false,
+          "fx": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "send2": 0.0,
+          "feedback": 0.36000001,
+          "delayMs": 250.0,
+          "roomSize": 0.55000001,
+          "filters": [
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            },
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            }
+          ],
+          "mods": []
+        }
+      },
+      "categories": {
+        "Kick": {
+          "gain": 1.0,
+          "pan": 0.0,
+          "mute": false,
+          "solo": false,
+          "output": 0,
+          "send": 0.0,
+          "feel": {
+            "outputDb": -2.0,
+            "curve": 0,
+            "lowpass": 0.0,
+            "tilt": 0.0,
+            "transient": -0.32666665,
+            "human": true,
+            "cents": 14.5,
+            "levelDb": 0.36000001,
+            "offsetMs": 0.11,
+            "hardware": true,
+            "bits": 24.0,
+            "rateHz": 96000.0,
+            "dacHz": 6066.66699219,
+            "drive": 0.33499998,
+            "wet": 0.87166667
+          },
+          "tune": -2.3499999,
+          "start": 0.0,
+          "end": 1.0,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "reverse": false,
+          "mode": 0,
+          "root": 60,
+          "choke": 0,
+          "bus": 5,
+          "strip": {
+            "parallel": false,
+            "fx": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "filters": [
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              },
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              }
+            ],
+            "mods": []
+          }
+        },
+        "Snare": {
+          "gain": 1.0,
+          "pan": 0.0,
+          "mute": false,
+          "solo": false,
+          "output": 0,
+          "send": 0.0,
+          "feel": {
+            "outputDb": -2.0,
+            "curve": 0,
+            "lowpass": 0.0,
+            "tilt": 0.0,
+            "transient": -0.32666665,
+            "human": true,
+            "cents": 14.5,
+            "levelDb": 0.36000001,
+            "offsetMs": 0.11,
+            "hardware": true,
+            "bits": 24.0,
+            "rateHz": 96000.0,
+            "dacHz": 6066.66699219,
+            "drive": 0.33499998,
+            "wet": 0.87166667
+          },
+          "tune": -2.3499999,
+          "start": 0.0,
+          "end": 1.0,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "reverse": false,
+          "mode": 0,
+          "root": 60,
+          "choke": 0,
+          "bus": 5,
+          "strip": {
+            "parallel": false,
+            "fx": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "filters": [
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              },
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              }
+            ],
+            "mods": []
+          }
+        },
+        "Rim": {
+          "gain": 1.0,
+          "pan": 0.0,
+          "mute": false,
+          "solo": false,
+          "output": 0,
+          "send": 0.0,
+          "feel": {
+            "outputDb": -2.0,
+            "curve": 0,
+            "lowpass": 0.0,
+            "tilt": 0.0,
+            "transient": -0.32666665,
+            "human": true,
+            "cents": 14.5,
+            "levelDb": 0.36000001,
+            "offsetMs": 0.11,
+            "hardware": true,
+            "bits": 24.0,
+            "rateHz": 96000.0,
+            "dacHz": 6066.66699219,
+            "drive": 0.33499998,
+            "wet": 0.87166667
+          },
+          "tune": -2.3499999,
+          "start": 0.0,
+          "end": 1.0,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "reverse": false,
+          "mode": 0,
+          "root": 60,
+          "choke": 0,
+          "bus": 5,
+          "strip": {
+            "parallel": false,
+            "fx": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "filters": [
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              },
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              }
+            ],
+            "mods": []
+          }
+        },
+        "Clap": {
+          "gain": 1.0,
+          "pan": 0.0,
+          "mute": false,
+          "solo": false,
+          "output": 0,
+          "send": 0.0,
+          "feel": {
+            "outputDb": -2.0,
+            "curve": 0,
+            "lowpass": 0.0,
+            "tilt": 0.0,
+            "transient": -0.32666665,
+            "human": true,
+            "cents": 14.5,
+            "levelDb": 0.36000001,
+            "offsetMs": 0.11,
+            "hardware": true,
+            "bits": 24.0,
+            "rateHz": 96000.0,
+            "dacHz": 6066.66699219,
+            "drive": 0.33499998,
+            "wet": 0.87166667
+          },
+          "tune": -2.3499999,
+          "start": 0.0,
+          "end": 1.0,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "reverse": false,
+          "mode": 0,
+          "root": 60,
+          "choke": 0,
+          "bus": 5,
+          "strip": {
+            "parallel": false,
+            "fx": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "filters": [
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              },
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              }
+            ],
+            "mods": []
+          }
+        },
+        "Hat": {
+          "gain": 1.0,
+          "pan": 0.0,
+          "mute": false,
+          "solo": false,
+          "output": 0,
+          "send": 0.0,
+          "feel": {
+            "outputDb": -2.0,
+            "curve": 0,
+            "lowpass": 0.0,
+            "tilt": 0.0,
+            "transient": -0.32666665,
+            "human": true,
+            "cents": 14.5,
+            "levelDb": 0.36000001,
+            "offsetMs": 0.11,
+            "hardware": true,
+            "bits": 24.0,
+            "rateHz": 96000.0,
+            "dacHz": 6066.66699219,
+            "drive": 0.33499998,
+            "wet": 0.87166667
+          },
+          "tune": -2.3499999,
+          "start": 0.0,
+          "end": 1.0,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "reverse": false,
+          "mode": 0,
+          "root": 60,
+          "choke": 0,
+          "bus": 5,
+          "strip": {
+            "parallel": false,
+            "fx": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "filters": [
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              },
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              }
+            ],
+            "mods": []
+          }
+        },
+        "Cymbal": {
+          "gain": 1.0,
+          "pan": 0.0,
+          "mute": false,
+          "solo": false,
+          "output": 0,
+          "send": 0.0,
+          "feel": {
+            "outputDb": -2.0,
+            "curve": 0,
+            "lowpass": 0.0,
+            "tilt": 0.0,
+            "transient": -0.32666665,
+            "human": true,
+            "cents": 14.5,
+            "levelDb": 0.36000001,
+            "offsetMs": 0.11,
+            "hardware": true,
+            "bits": 24.0,
+            "rateHz": 96000.0,
+            "dacHz": 6066.66699219,
+            "drive": 0.33499998,
+            "wet": 0.87166667
+          },
+          "tune": -2.3499999,
+          "start": 0.0,
+          "end": 1.0,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "reverse": false,
+          "mode": 0,
+          "root": 60,
+          "choke": 0,
+          "bus": 5,
+          "strip": {
+            "parallel": false,
+            "fx": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "filters": [
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              },
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              }
+            ],
+            "mods": []
+          }
+        },
+        "Tom": {
+          "gain": 1.0,
+          "pan": 0.0,
+          "mute": false,
+          "solo": false,
+          "output": 0,
+          "send": 0.0,
+          "feel": {
+            "outputDb": -2.0,
+            "curve": 0,
+            "lowpass": 0.0,
+            "tilt": 0.0,
+            "transient": -0.32666665,
+            "human": true,
+            "cents": 14.5,
+            "levelDb": 0.36000001,
+            "offsetMs": 0.11,
+            "hardware": true,
+            "bits": 24.0,
+            "rateHz": 96000.0,
+            "dacHz": 6066.66699219,
+            "drive": 0.33499998,
+            "wet": 0.87166667
+          },
+          "tune": -2.3499999,
+          "start": 0.0,
+          "end": 1.0,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "reverse": false,
+          "mode": 0,
+          "root": 60,
+          "choke": 0,
+          "bus": 5,
+          "strip": {
+            "parallel": false,
+            "fx": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "filters": [
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              },
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              }
+            ],
+            "mods": []
+          }
+        },
+        "Perc": {
+          "gain": 1.0,
+          "pan": 0.0,
+          "mute": false,
+          "solo": false,
+          "output": 0,
+          "send": 0.0,
+          "feel": {
+            "outputDb": -2.0,
+            "curve": 0,
+            "lowpass": 0.0,
+            "tilt": 0.0,
+            "transient": -0.32666665,
+            "human": true,
+            "cents": 14.5,
+            "levelDb": 0.36000001,
+            "offsetMs": 0.11,
+            "hardware": true,
+            "bits": 24.0,
+            "rateHz": 96000.0,
+            "dacHz": 6066.66699219,
+            "drive": 0.33499998,
+            "wet": 0.87166667
+          },
+          "tune": -2.3499999,
+          "start": 0.0,
+          "end": 1.0,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "reverse": false,
+          "mode": 0,
+          "root": 60,
+          "choke": 0,
+          "bus": 5,
+          "strip": {
+            "parallel": false,
+            "fx": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "filters": [
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              },
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              }
+            ],
+            "mods": []
+          }
+        },
+        "FX": {
+          "gain": 1.0,
+          "pan": 0.0,
+          "mute": false,
+          "solo": false,
+          "output": 0,
+          "send": 0.0,
+          "feel": {
+            "outputDb": -2.0,
+            "curve": 0,
+            "lowpass": 0.0,
+            "tilt": 0.0,
+            "transient": -0.32666665,
+            "human": true,
+            "cents": 14.5,
+            "levelDb": 0.36000001,
+            "offsetMs": 0.11,
+            "hardware": true,
+            "bits": 24.0,
+            "rateHz": 96000.0,
+            "dacHz": 6066.66699219,
+            "drive": 0.33499998,
+            "wet": 0.87166667
+          },
+          "tune": -2.3499999,
+          "start": 0.0,
+          "end": 1.0,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "reverse": false,
+          "mode": 0,
+          "root": 60,
+          "choke": 0,
+          "bus": 5,
+          "strip": {
+            "parallel": false,
+            "fx": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "filters": [
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              },
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              }
+            ],
+            "mods": []
+          }
+        },
+        "Pitched": {
+          "gain": 1.0,
+          "pan": 0.0,
+          "mute": false,
+          "solo": false,
+          "output": 0,
+          "send": 0.0,
+          "feel": {
+            "outputDb": -2.0,
+            "curve": 0,
+            "lowpass": 0.0,
+            "tilt": 0.0,
+            "transient": -0.32666665,
+            "human": true,
+            "cents": 14.5,
+            "levelDb": 0.36000001,
+            "offsetMs": 0.11,
+            "hardware": true,
+            "bits": 24.0,
+            "rateHz": 96000.0,
+            "dacHz": 6066.66699219,
+            "drive": 0.33499998,
+            "wet": 0.87166667
+          },
+          "tune": -2.3499999,
+          "start": 0.0,
+          "end": 1.0,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "reverse": false,
+          "mode": 0,
+          "root": 60,
+          "choke": 0,
+          "bus": 5,
+          "strip": {
+            "parallel": false,
+            "fx": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "filters": [
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              },
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              }
+            ],
+            "mods": []
+          }
+        },
+        "Other": {
+          "gain": 1.0,
+          "pan": 0.0,
+          "mute": false,
+          "solo": false,
+          "output": 0,
+          "send": 0.0,
+          "feel": {
+            "outputDb": -2.0,
+            "curve": 0,
+            "lowpass": 0.0,
+            "tilt": 0.0,
+            "transient": -0.32666665,
+            "human": true,
+            "cents": 14.5,
+            "levelDb": 0.36000001,
+            "offsetMs": 0.11,
+            "hardware": true,
+            "bits": 24.0,
+            "rateHz": 96000.0,
+            "dacHz": 6066.66699219,
+            "drive": 0.33499998,
+            "wet": 0.87166667
+          },
+          "tune": -2.3499999,
+          "start": 0.0,
+          "end": 1.0,
+          "fadeIn": 0.0,
+          "fadeOut": 0.0,
+          "reverse": false,
+          "mode": 0,
+          "root": 60,
+          "choke": 0,
+          "bus": 5,
+          "strip": {
+            "parallel": false,
+            "fx": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "order": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "send2": 0.0,
+            "feedback": 0.36000001,
+            "delayMs": 250.0,
+            "roomSize": 0.55000001,
+            "filters": [
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              },
+              {
+                "type": 0,
+                "hz": 1000.0,
+                "q": 0.70710677
+              }
+            ],
+            "mods": []
+          }
+        }
+      }
+    }
+  },
+  "folder": "CCD Sounds"
+}

@@ -1,0 +1,73 @@
+{
+  "id": "ccd-f8-slap-2",
+  "type": "fx",
+  "schema": 2,
+  "name": "Короткое эхо - В переулке",
+  "tags": "Slapback Delay, Vintage, Мастер, Средняя",
+  "description": "Один близкий повтор за основным ударом придаёт партии объём.",
+  "author": "Codex Cora",
+  "date": "2026-12-21T01:22:23.158+04:00",
+  "data": {
+    "shape": {
+      "rack": {
+        "bus": [],
+        "returns": [],
+        "master": {
+          "parallel": false,
+          "fx": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.28500003
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "send2": 0.0,
+          "feedback": 0.06,
+          "delayMs": 100.0,
+          "roomSize": 0.55000001,
+          "trim": 0.85000002,
+          "filters": [
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            },
+            {
+              "type": 0,
+              "hz": 1000.0,
+              "q": 0.70710677
+            }
+          ],
+          "mods": []
+        },
+        "macros": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "lfoHz": 1.0,
+        "attackMs": 0.0,
+        "decayMs": 350.0,
+        "keepTails": true
+      },
+      "onlyMaster": true
+    }
+  },
+  "folder": "CCD FX"
+}
