@@ -209,8 +209,17 @@
    btn({661,563,181,35},tr("Дублировать"),[this,ix]{auto& b=p.presets();b.result(b.store.duplicate(ix));}).setEnabled(entry!=nullptr);
    btn({480,605,175,35},tr("Вернуть версию"),[this]{loadedDraft.clear();p.presets().revert();refresh();});
    btn({661,605,181,35},tr("Удалить…"),[this,ix]{confirmDelete(ix);}).setEnabled(writable);
-   caption(480,658,362,tr("Пользовательская папка"));
-   text({480,685,362,29},pr.store.root.getFullPathName(),14,muted);
+   caption(480,652,143,tr("Сила пресета"));
+   auto& level=make<Slider>({611,646,231,38});
+   level.setTitle(tr("Сила пресета"));level.setSliderStyle(Slider::LinearHorizontal);
+   level.setRange(0,100,.1);level.setValue(pr.amount()*100.,dontSendNotification);
+   level.setTextBoxStyle(Slider::TextBoxRight,false,69,28);level.setTextValueSuffix(" %");
+   level.setDoubleClickReturnValue(true,100);
+   level.setColour(Slider::thumbColourId,amber);level.setColour(Slider::trackColourId,amber.darker());
+   level.onDragStart=[this]{p.presets().amountGesture(true);};
+   level.onDragEnd=[this]{p.presets().amountGesture(false);};
+   level.onValueChange=[this,&level]{p.presets().setAmount((float)(level.getValue()/100.));repaint();};
+   text({480,691,362,26},pr.store.root.getFullPathName(),14,muted);
  }
  void presetControls(){
    auto& pr=p.presets();

@@ -77,7 +77,8 @@ void Processor::pollClips(){
  appendClip(std::move(clip),raw,{},false);
 }
 void Processor::appendClip(MidiClip clip,const MemoryBlock& raw,String relative,bool detect){
- size_t total=raw.getSize();for(auto& e:clipRecords)total+=e.encoded.getNumBytesAsUTF8()*3/4;
+ size_t total=raw.getSize();for(auto& e:clipRecords)total+=e.encoded.getIntValue();
+ for(auto& c:clips)total+=c.noteEdits.getIntValue();
  if(total>16*1024*1024||clips.size()>=128){status=ru("Предел проекта — 128 клипов или 16 МБ MIDI");return;}
  stopPreviewMidi();
  if(detect&&roles.map!=3&&!clip.pitched){
@@ -91,6 +92,23 @@ void Processor::appendClip(MidiClip clip,const MemoryBlock& raw,String relative,
  roleTable=buildRoles(roles,pads);updateClip();
  status=currentClip()->pitched?ru("Возможно, это мелодия. Выберите звук для клавиш."):ru("Загружен MIDI · ")+currentClip()->name;
  ++revision;++clipRevision;
+}
+int Processor::editClipHit(int index,const ClipHit* value){
+ auto* c=currentClip();if(!c)return -1;
+ size_t total=16+21*(c->hits.size()+(index<0?1:0));
+ for(auto& rec:clipRecords)total+=rec.encoded.getIntValue();
+ for(auto& other:clips)if(&other!=c)total+=other.noteEdits.getIntValue();
+ if(total>16*1024*1024){
+   status=ru("Предел проекта — 16 МБ MIDI вместе с правками");return -1;
+ }
+ int selected=c->editHit(index,value);
+ if(selected<0){status=ru("Нота вне диапазона или достигнут лимит клипа");return -1;}
+ previewing=false;clipActive=true;
+ if(presets().demo)presets().toggleDemo();
+ updateClip();++clipRevision;
+ status=ru("Клип изменён · исходный файл сохранён без изменений");
+ updateHostDisplay(AudioProcessorListener::ChangeDetails().withNonParameterStateChanged(true));
+ return selected;
 }
 void Processor::selectClip(int i){
  if(!isPositiveAndBelow(i,(int)clips.size()))return;
@@ -111,6 +129,7 @@ var Processor::clipState()const{
    const auto& c=clips[i];const auto& rec=clipRecords[i];
    auto v=obj();put(v,"name",c.name);put(v,"track",c.track);put(v,"channel",c.channel);
    put(v,"relative",rec.relative);put(v,"smf",rec.encoded);put(v,"options",writeOptions(rec.options));
+   if(c.noteEdits.isNotEmpty())put(v,"noteData",c.noteEdits);
    put(v,"map",rec.map);list.add(v);
  }
  put(doc,"clips",list);return doc;
@@ -124,8 +143,14 @@ void Processor::restoreClips(const var& state){
    MidiClip c;ClipRecord rec;MemoryBlock raw;
    rec.relative=v["relative"].toString();rec.encoded=v["smf"].toString();
    c.name=v["name"].toString();
-   if(rec.encoded.length()>12*1024*1024||!raw.fromBase64Encoding(rec.encoded)||
-       (total+=raw.getSize())>16*1024*1024+256||parseClip(raw,c).failed()){++rejected;continue;}
+   int bytes=rec.encoded.getIntValue();
+   auto overlay=v["noteData"].toString();
+   if(bytes<1||bytes>8388608||!rec.encoded.startsWith(String(bytes)+".")||
+       rec.encoded.length()!=String(bytes).length()+1+(bytes*8+5)/6||
+       !raw.fromBase64Encoding(rec.encoded)||parseClip(raw,c).failed()||
+       (overlay.isNotEmpty()&&!c.restoreHits(overlay))||
+       total+raw.getSize()+c.noteEdits.getIntValue()>16*1024*1024){++rejected;continue;}
+   total+=raw.getSize()+c.noteEdits.getIntValue();
    c.track=jlimit(-1,(int)c.tracks.size()-1,(int)v.getProperty("track",-1));
    c.channel=jlimit(0,16,(int)v["channel"]);rec.map=jlimit(0,3,(int)v["map"]);
    rec.options=readOptions(v["options"]);clips.push_back(std::move(c));clipRecords.push_back(std::move(rec));

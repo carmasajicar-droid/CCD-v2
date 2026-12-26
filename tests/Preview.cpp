@@ -1,4 +1,5 @@
 #include "Processor.h"
+#include "EditorStyle.h"
 #include "PresetIntegration.h"
 #include <windows.h>
 #include <iostream>
@@ -144,6 +145,99 @@ int checkRender(File midiFile){
  }
  if(!(reference.getMagnitude(0,frames*blocks)>.001f))return 79;
  std::cout<<"Offline vs paced MIDI clip: "<<frames*blocks<<" identical stereo frames"<<std::endl;
+ return 0;
+}
+int check207(File folder){
+ auto session=std::make_unique<ccd::Processor>();auto& p=*session;
+ p.prepareToPlay(44100,128);
+ int device=-1;
+ for(int i=0;i<p.devices.size();++i)if(p.devices[i].name.containsIgnoreCase("DM-PRO"))device=i;
+ if(device<0)return 81;
+ p.loadDevice(device);drain();
+ int idx=-1;
+ for(int j=0;j<p.sounds.size();j++)if(p.sounds[j].name.containsIgnoreCase("Sn_Region_035"))idx=j;
+ if(idx<0)return 82;
+ {
+   auto w=std::unique_ptr<AudioProcessorEditor>(p.createEditor());w->setVisible(true);drain();
+   auto click=[&](int x,int y){auto* b=dynamic_cast<TextButton*>(w->getComponentAt(x,y));if(!b||!b->onClick)return false;b->onClick();drain();return true;};
+   if(!click(704,705))return 106;
+   auto previous=p.currentVariant(38);
+   auto* tile=dynamic_cast<ccd::ui::Surface*>(w->getComponentAt(95,285));
+   if(!tile||!tile->drop)return 107;
+   tile->itemDropped({var("ccd:sound:"+String(idx)),nullptr,Point<int>(3,3)});drain();
+   if(p.currentVariant(37)!=idx||p.currentVariant(38)!=previous)return 108;
+   auto findList=[&]()->ListBox*{for(auto* child:w->getChildComponent(0)->getChildren())if(auto* list=dynamic_cast<ListBox*>(child);list&&list->isVisible()&&list->getX()==328)return list;return nullptr;};
+   auto* l=findList();if(!l||l->getModel()->getNumRows()!=254)return 109;
+   auto& source=Desktop::getInstance();
+   auto event=MouseEvent(source.getMainMouseSource(),{},ModifierKeys(),0,0,0,0,0,l,l,Time::getCurrentTime(),{},Time::getCurrentTime(),2,false);
+   l->getModel()->listBoxItemDoubleClicked(1,event);drain();
+   if(p.currentVariant(37)==idx||p.currentVariant(38)!=previous)return 110;
+   if(!click(541,512)||!click(656,512))return 111;
+   if(!findList()||findList()->getModel()->getNumRows()!=254||p.currentVariant(38)!=previous)return 112;
+   std::cout<<"Drag onto 37, double click, random + apply: 254/254, pad 38 unchanged"<<std::endl;
+ }
+ for(int r:{37,38,39,88,36}){
+   auto pool=p.variantsFor(r);if(pool.empty())return 83;
+   auto previous=p.currentVariant(r);
+   for(int j:{r==37?idx:pool.back(),pool.front(),pool[pool.size()/2]}){
+     auto pads=p.pads;
+     p.selectVariant(r,j);
+     auto list=p.variantsFor(r);
+     if(p.currentVariant(r)!=j||pool.size()!=list.size()||p.roleTable.roles[r].pad!=r)return 84;
+     for(int k=0;k<128;k++)if(k!=r&&pads[k].id!=p.pads[k].id)return 85;
+     if(previous>=0&&std::find(pool.begin(),pool.end(),previous)!=pool.end()&&std::find(list.begin(),list.end(),previous)==list.end())return 86;
+   }
+   std::cout<<"Alesis "<<r<<" used "<<p.roleTable.roles[r].used<<", candidates "<<pool.size()<<" -> "<<p.variantsFor(r).size()<<std::endl;
+ }
+ auto file=folder.getChildFile("two-tracks.mid");
+ MidiFile smf;smf.setTicksPerQuarterNote(960);
+ for(int ch:{10,2}){
+   MidiMessageSequence seq;
+   auto add=[&](int n,int start,int len){
+     seq.addEvent(MidiMessage::noteOn(ch,n,(uint8)106),start);
+     seq.addEvent(MidiMessage::noteOff(ch,n),start+len);
+   };
+   if(ch==10){add(37,13,65);add(38,440,59);}else add(51,233,27);
+   seq.addEvent(MidiMessage::endOfTrack(),3840);smf.addTrack(seq);
+ }
+ MemoryBlock raw;
+ {MemoryOutputStream out(raw,false);if(!smf.writeTo(out,1))return 87;}
+ if(!file.replaceWithData(raw.getData(),raw.getSize()))return 88;
+ auto window=std::unique_ptr<AudioProcessorEditor>(p.createEditor());window->setVisible(true);
+ auto* drop=dynamic_cast<FileDragAndDropTarget*>(window->getChildComponent(0));if(!drop)return 89;
+ drop->filesDropped({file.getFullPathName()},500,500);drain();
+ if(!p.currentClip()||p.currentClip()->hits.size()!=3)return 90;
+ auto hit=p.currentClip()->hits[0];hit.beat=47./961.;hit.length=11./963.;hit.velocity=73;
+ if(p.editClipHit(0,&hit)!=0||p.editClipHit(2,nullptr)<0)return 91;
+ auto extra=hit;extra.beat=.7;extra.note=36;
+ if(p.editClipHit(-1,&extra)!=2)return 92;
+ auto valid=[&]{
+   auto* clip=p.currentClip();if(!clip||clip->hits.size()!=3)return false;
+   auto& a=clip->hits[0];auto& b=clip->hits[1];
+   return a.beat==hit.beat&&a.length==hit.length&&a.velocity==73&&a.note==37&&a.channel==10&&
+     b.channel==2&&b.track==1&&std::abs(b.beat-233./960)<1e-10&&clip->hits[2].note==36;
+ };
+ if(!valid())return 93;
+ drain();
+ auto click=[&](int x,int y){auto* b=dynamic_cast<TextButton*>(window->getComponentAt(x,y));if(!b||!b->onClick)return false;b->onClick();drain();return true;};
+ if(!click(784,106))return 94;
+ {FileOutputStream stream(folder.getChildFile("CCD-10.png"));PNGImageFormat().writeImageToStream(window->createComponentSnapshot(window->getLocalBounds()),stream);}
+ if(!click(1171,37)||!p.clipPlay||!click(1171,37)||p.clipPlay)return 95;
+ window.reset();
+ p.settings.rack.master.wet[1]=.5f;p.settings.rack.pad[37].wet[2]=0;p.settings.rack.returns[1].wet[6]=.75f;p.commit();
+ MemoryBlock saved;p.getStateInformation(saved);
+ auto moved=folder.getChildFile("archived.mid");
+ if(!file.moveFileTo(moved))return 96;
+ MemoryBlock after;if(!moved.loadFileAsData(after)||after!=raw)return 97;
+ p.removeClip(0);p.setStateInformation(saved.getData(),(int)saved.getSize());drain();
+ if(!valid()||p.settings.rack.master.wet[1]!=.5f||p.settings.rack.pad[37].wet[2]!=0||p.settings.rack.returns[1].wet[6]!=.75f)return 98;
+ auto& pr=p.presets();pr.store.root=folder.getChildFile("EditPresets");pr.store.refresh();
+ for(auto kind:{"pattern","snapshot"}){
+   pr.save("Edited "+String(kind),kind,"MIDI","CCD","Test","Tests");
+   int i=pr.activeIndex();if(i<0)return 99;
+   pr.init();pr.load(i);if(!valid())return 100;
+ }
+ std::cout<<"2-track edits, moved SMF, preset and snapshot recall, global transport, wet recall OK"<<std::endl;
  return 0;
 }
 int wmain(int argc,wchar_t**argv){
@@ -314,6 +408,7 @@ int wmain(int argc,wchar_t**argv){
  }
  std::cout<<"Reference peak "<<maxPeak<<std::endl;
  if(maxPeak>1)return 45;
+ if(int error=check207(folder))return error;
  if(int error=checkSwitches(bk))return error;
  if(int error=checkRender(folder.getChildFile("CCD-108.mid")))return error;
  return audition(folder.getChildFile("CCD-AB.wav"))?0:51;

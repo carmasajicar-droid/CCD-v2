@@ -2,6 +2,7 @@
 #include "Model.h"
 #include "PresetStore.h"
 #include <deque>
+#include <juce_audio_processors/juce_audio_processors.h>
 namespace ccd {
 class Processor;
 class Presets {
@@ -17,6 +18,11 @@ public:
  var pattern;
  int activeIndex() const;
  void load(int index);
+ float amount() const noexcept {return amountValue;}
+ void setAmount(float);
+ void amountGesture(bool);
+ void renderAmount(Settings&) noexcept;
+ void writeAmount(var&) const;
  void save(String name,String type,String tags,String author,String description,String folder,int selectedPad=-1,bool overwrite=false);
  void init();
  void resetMachine();
@@ -42,7 +48,24 @@ public:
 private:
  Processor& p;
  struct Point {var doc;Settings settings;};
- std::unique_ptr<Point> a,b;
+ std::unique_ptr<Point> a,b,source,target;
+ AudioParameterFloat* strength=nullptr;
+ int amountMask=0;
+ float amountValue=1.f;
+ double amountEdited=0;
+ struct Range {Settings start,end;float committed=1;int mask=0;};
+ std::array<Range,3> ranges;
+ std::atomic<int> middle{2};
+ int reader=0,writer=1;
+ bool automated=false;
+ void publishRange();
+ void clearAmount();
+ void changeAmount(float,bool);
+ void readAmount(const var&);
+ var amountState() const;
+ std::unique_ptr<Point> endpoint() const;
+ bool switchEndpoint(bool);
+ void interpolate(float);
  std::deque<var> previous,next;
  var baseline,last;
  double editTime=0;
@@ -54,8 +77,8 @@ private:
  bool internal=false;
  int lastTicket=-1;
  float lastMacro=-1;
- var full()const;
- void apply(const var&,String type,int mask);
+ var full(bool includeRange=true)const;
+ void apply(const var&,String type,int mask,bool defer=false);
  void remember();
  void report(String);
 };

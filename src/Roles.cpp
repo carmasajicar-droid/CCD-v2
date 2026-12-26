@@ -128,7 +128,6 @@ int detectRoleMap(const std::array<int,128>& hits){
     return 0;
 }
 RoleTable buildRoles(const RoleConfig& c,const std::array<Sound,128>& sounds){
-    RoleTable table;
     std::array<int,128> pick;pick.fill(-1);
     auto present=[&](int i){return i>=0&&i<128&&sounds[i].name.isNotEmpty();};
     for(int i=0;i<128;i++)if(present(i)){
@@ -136,6 +135,10 @@ RoleTable buildRoles(const RoleConfig& c,const std::array<Sound,128>& sounds){
         if(pick[r]<0||i==r)pick[r]=i;
     }
     for(int r=27;r<=pitched;r++)if(present(c.slots[r]))pick[r]=c.slots[r];
+    return resolveRoles(c,pick);
+}
+RoleTable resolveRoles(const RoleConfig& c,const std::array<int,128>& pick){
+    RoleTable table;
     for(int r=27;r<=pitched;r++){
         auto& dst=table.roles[r];dst.role=r;
         std::bitset<128> seen;

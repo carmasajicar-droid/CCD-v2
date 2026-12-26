@@ -30,7 +30,7 @@
  }
  void applyVariant(int index,bool pin=false){
    if(!variantView()||!validSound(index))return;
-   if(index!=p.currentVariant(chosenRole))p.selectVariant(chosenRole,index);
+   if(index!=p.currentVariant(chosenRole)||p.roleTable.roles[chosenRole].used!=chosenRole)p.selectVariant(chosenRole,index);
    if(pin&&p.currentVariant(chosenRole)==index)p.pinVariant(chosenRole);
    candidate=index;refresh();
  }

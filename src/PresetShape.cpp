@@ -43,6 +43,8 @@ Expression readFeel(const var& v, Expression e){
     e.dacHz=number(v["dacHz"],e.dacHz,500,24000);
     e.drive=number(v["drive"],e.drive,0,1);
     e.wet=number(v["wet"],e.wet,0,1);
+    if(auto* values=v["stageWet"].getArray())
+        for(int i=0;i<jmin(values->size(),7);++i)e.stageWet[i]=number(values->getReference(i),1.f,0,1);
     return e;
 }
 var saveBus(const Bus& b){
@@ -76,9 +78,11 @@ void loadStrip(Strip& s,const var& v,int sections){
     if(sections&sound){
         if(v["filters"].isArray())s.filters=src.filters;
         s.parallel=flag(v["parallel"],s.parallel);
+        for(int i:{7,8})s.wet[i]=src.wet[i];
     }
     if(sections&effects){
         if(v["fx"].isArray())s.fx=src.fx;
+        for(int i=0;i<11;++i)if(i!=7&&i!=8)s.wet[i]=src.wet[i];
         if(v["order"].isArray())s.order=src.order;
         s.send2=number(v["send2"],s.send2,0,1);
         s.delayMs=number(v["delayMs"],s.delayMs,5,1000);
@@ -131,6 +135,7 @@ struct Blend {
         if(t<=0||a==b)return a;
         if(t>=1)return b;
         Expression e;
+        for(int i=0;i<7;++i)e.stageWet[i]=mix(a.stageWet[i],b.stageWet[i]);
         e.curve=t<.5f?a.curve:b.curve;
         e.outputDb=mix(a.outputDb,b.outputDb);
         e.lowpass=mix(a.lowpass,b.lowpass);e.tilt=mix(a.tilt,b.tilt);
@@ -163,6 +168,8 @@ struct Blend {
     }
     void strip(Strip& o,const Strip& a,const Strip& b)const{
         auto& pick=t<.5f?a:b;
+        for(int i=0;i<11;++i)
+            if(mask&((i==7||i==8)?sound:effects))o.wet[i]=mix(a.wet[i],b.wet[i]);
         if(mask&sound){
             o.parallel=pick.parallel;
             for(int i=0;i<2;++i){
@@ -214,6 +221,9 @@ var feelToVar(const Expression& e){
     put(v,"hardware",e.hardware);put(v,"bits",e.bits);
     put(v,"rateHz",e.rateHz);put(v,"dacHz",e.dacHz);
     put(v,"drive",e.drive);put(v,"wet",e.wet);
+    Array<var> values;
+    for(auto x:e.stageWet)values.add(x);
+    put(v,"stageWet",values);
     return v;
 }
 Expression feelFromVar(const var& v){return readFeel(v,{});}
@@ -263,6 +273,7 @@ void applyShape(Settings& out,const Sounds& sounds,const var& shape,int sections
             auto& target=out.rack.bus[index];
             Blend{1.f,effects}.strip(target,src.bus[index],src.bus[index]);
             if((bool)shape["includeFilters"]){
+                for(int i:{7,8})target.wet[i]=src.bus[index].wet[i];
                 target.filters=src.bus[index].filters;target.parallel=src.bus[index].parallel;
             }
         }
@@ -279,6 +290,7 @@ void applyShape(Settings& out,const Sounds& sounds,const var& shape,int sections
         if((bool)shape["onlyMaster"])Blend{1.f,sections&effects}.strip(out.rack.master,src.master,src.master);
         else Blend{1.f,sections}.rack(out.rack,src,src);
         if((sections&effects)&&(bool)shape["includeFilters"]){
+            for(int i:{7,8})out.rack.master.wet[i]=src.master.wet[i];
             out.rack.master.filters=src.master.filters;out.rack.master.parallel=src.master.parallel;
         }
     }

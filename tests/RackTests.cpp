@@ -2,6 +2,82 @@
 #include <gtest/gtest.h>
 #include <cmath>
 namespace ccd {
+TEST(RackTest,IndividualWetEndpointsAndMidpoint){
+    constexpr int n=1024;
+    for(int effect=0;effect<11;++effect){
+        SCOPED_TRACE(effect);
+        auto render=[&](float wet){
+            Rack rack;rack.prepare(16000,64);
+            AudioBuffer<float> pads(2,n),out(2,n);
+            pads.clear();out.clear();
+            pads.setSample(0,0,.8123f);
+            for(int j=1;j<160;++j)pads.setSample(0,j,.6201f);
+            Settings s;
+            auto& strip=s.rack.master;
+            if(effect<7)strip.fx[effect]=.93f;
+            else if(effect<9)strip.filters[effect-7]={1,300,.707f};
+            else if(effect==9)strip.sweep=.95f;
+            else strip.width=0;
+            strip.delayMs=10;
+            strip.wet[effect]=wet;
+            rack.process(pads,out,0,n,s);
+            return out;
+        };
+        auto dry=render(0),half=render(.5f),full=render(1);
+        float change=0;
+        for(int ch=0;ch<2;++ch)for(int j=0;j<n;++j){
+            auto a=dry.getSample(ch,j),b=full.getSample(ch,j);
+            ASSERT_EQ(a,ch==1||j>=160?0.f:j?.6201f:.8123f);
+            ASSERT_NEAR(half.getSample(ch,j),.5f*(a+b),2.e-6f);
+            change=std::max(change,std::abs(a-b));
+        }
+        EXPECT_GT(change,.0001f);
+    }
+}
+TEST(RackTest,WetOnlySendsNeverDoubleDry){
+    for(int i:{0,1}){
+        float reference=0;
+        for(float wet:{1.f,.5f,0.f}){
+            Rack rack;rack.prepare(16000,64);
+            Settings s;
+            if(i==0)s.pads[0].send=1;else s.rack.bus[s.pads[0].bus].send2=1;
+            s.rack.returns[i].delayMs=10;
+            s.rack.returns[i].wet[5+i]=wet;
+            AudioBuffer<float> pads(2,1024),out(2,1024);
+            pads.clear();out.clear();pads.setSample(0,0,.5f);
+            rack.process(pads,out,0,1024,s);
+            EXPECT_FLOAT_EQ(out.getSample(0,0),.5f);
+            auto tail=out.getMagnitude(1,1023);
+            if(wet==1){reference=tail;EXPECT_GT(reference,0);}
+            EXPECT_NEAR(tail,wet*reference,1.e-6f);
+        }
+    }
+}
+TEST(RackTest,WetSmoothingAndRoundtrip){
+    Rack rack;rack.prepare(16000,64);
+    Settings s;
+    auto& strip=s.rack.pad[0];
+    strip.fx[3]=1;strip.wet[3]=0;
+    s.rack.bus[2].wet[7]=.25f;
+    s.rack.returns[1].wet[6]=.75f;
+    s.rack.master.wet[10]=.625f;
+    EXPECT_EQ(rackFromVar(JSON::parse(JSON::toString(rackToVar(s.rack),false,12))),s.rack);
+    EXPECT_EQ(stripFromVar(JSON::parse("{}")).wet,Strip{}.wet);
+    float last=.25f;
+    for(float wet:{0.f,1.f,0.f}){
+        strip.wet[3]=wet;
+        AudioBuffer<float> pads(2,1024),out(2,1024);
+        pads.clear();out.clear();
+        for(int i=0;i<1024;++i)pads.setSample(0,i,.25f);
+        rack.process(pads,out,0,1024,s);
+        for(int i=0;i<1024;++i){
+            auto x=out.getSample(0,i);
+            ASSERT_LT(std::abs(x-last),.03f);
+            last=x;
+        }
+        EXPECT_NEAR(last,wet?std::tanh(1.75f):.25f,1.e-6f);
+    }
+}
 TEST(RackTest,FactoryStereoAndTrim){
     Rack rack;rack.prepare(16000,64);
     Settings s;

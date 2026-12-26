@@ -153,6 +153,13 @@ AutoKit buildAutoKit(const Sounds& s){
     }
     return kit;
 }
+// Availability for browsing depends on the machine, never the assigned playback slot.
+int candidateRole(const AutoKit& pool,const RoleConfig& config,int role){
+    if(!isPositiveAndBelow(role,128))return -1;
+    std::array<int,128> pick;
+    for(int i=0;i<128;++i)pick[i]=pool.candidates[i].empty()?-1:i;
+    return resolveRoles(config,pick).roles[role].used;
+}
 std::vector<int> similarSounds(const Sounds& s,const std::vector<int>& ids,int current){
     std::vector<int> result;
     for(auto id:ids)if(isPositiveAndBelow(id,(int)s.size()))result.push_back(id);

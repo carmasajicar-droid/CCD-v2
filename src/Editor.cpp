@@ -39,6 +39,7 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
  std::array<float,128> lights{};
  std::array<float,2> meter{};
  std::array<Slider*,8> macroKnobs{};
+ std::array<Slider*,11> wetKnobs{};
 #include "PresetPanel.h"
 #include "BeatsPanel.h"
 #include "ExpressionPanel.h"
@@ -69,13 +70,40 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
  void release(){if(held>=0){p.hit(held,0);held=-1;}}
  void refresh(){triggerAsyncUpdate();}
  void handleAsyncUpdate()override{rebuild();}
+ TextButton* transportBtn=nullptr;
+ bool transportRunning()const{
+   return p.previewing||(p.clipActive?p.clipPlay:p.presets().demo)||p.currentStep.load()>=0;
+ }
+ void updateTransport(){
+   if(!transportBtn)return;
+   bool on=transportRunning();
+   transportBtn->setButtonText(on?tr("■  СТОП"):tr("▶  ИГРАТЬ"));
+   transportBtn->setToggleState(!on,dontSendNotification);
+ }
+ void toggleTransport(){
+   auto& pr=p.presets();
+   if(p.previewing)p.stopPreviewMidi();
+   else if(p.clipActive&&p.currentClip()){
+     if(transportRunning()){
+       if(p.currentStep.load()>=0)p.clipFollow=false;
+       p.clipPlay=false;
+     }else p.clipPlay=true;
+     p.updateClip();
+   }else if(!pr.demo&&pr.followHost&&p.currentStep.load()>=0)pr.setFollow(false);
+   else pr.toggleDemo();
+   refresh();
+ }
  void timerCallback()override{
+   updateTransport();
    if(seenClips!=p.clipRevision){seenClips=p.clipRevision;refresh();}
    if(rolePreview>=0&&int32(Time::getMillisecondCounter()-roleEnd)>=0)stopRolePreview();
    if(beatAudition>=0&&int32(Time::getMillisecondCounter()-auditionEnd)>=0){p.hit(beatAudition,0);beatAudition=-1;}
    if(auto now=p.currentStep.load();beatGrid&&beatCursor!=now){beatCursor=now;beatGrid->repaint();}
    if(tab==7&&morphSlider&&!morphSlider->isMouseButtonDown())
      morphSlider->setValue(p.presets().mix*100.,dontSendNotification);
+   if(tab==3)for(int i=0;i<11;++i)
+     if(auto* knob=wetKnobs[i];knob&&!knob->isMouseButtonDown()&&!knob->hasKeyboardFocus(true))
+       knob->setValue(current().wet[i]*100.,dontSendNotification);
    if(tab==4)for(int i=0;i<8;i++)
      if(auto* knob=macroKnobs[i];knob&&!knob->isMouseButtonDown()&&!knob->hasKeyboardFocus(true))
        knob->setValue(p.settings.rack.macros[i],dontSendNotification);
@@ -145,22 +173,23 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
    auto changed=hasProcessing();
    label(g,{804,7,202,18},changed?tr("ОБРАБОТКА"):tr("ОРИГИНАЛ"),12,changed?amber:mint,true);
    label(g,{804,23,204,32},validDevice(p.loaded)?p.devices[p.loaded].name:tr("Набор не выбран"),17,ink,true);
-   for(int c=0;c<2;++c)for(int i=0;i<25;++i){
-     auto active=Decibels::gainToDecibels(meter[c],-60.f)>-60.f+2.5f*i;
-     box(g,{1025+i*7,23+c*12,5,8},active?(i>22?Colour(0xffff6d5f):i>18?amber:mint):face,1);
+   for(int c=0;c<2;++c)for(int i=0;i<13;++i){
+     auto active=Decibels::gainToDecibels(meter[c],-60.f)>-60.f+5.f*i;
+     box(g,{1014+i*7,14+c*10,5,8},active?(i>11?Colour(0xffff6d5f):i>9?amber:mint):face,1);
    }
+   label(g,{1005,34,104,23},String(p.transportTempo.load(),1)+" BPM",15,mint,true,Justification::centred);
    for(auto& draw:shapes)draw(g);
    auto progress=p.progress.load();
    if(progress>0&&progress<1)box(g,{12,H-33,(int)((W-24)*progress),2},amber,1);
    label(g,{16,H-31,756,28},p.status,14,muted);
    const auto used=p.cacheUsedBytes.load();
-   const auto summary=tr("Кэш ")+String(used/1048576.,1)+" / "+String(p.budgetMB)+tr(" МиБ   ·   ")+(p.stream?tr("Поток"):tr("ОЗУ"))+"   ·   2.0.6";
+   const auto summary=tr("Кэш ")+String(used/1048576.,1)+" / "+String(p.budgetMB)+tr(" МиБ   ·   ")+(p.stream?tr("Поток"):tr("ОЗУ"))+"   ·   2.0.7";
    label(g,{780,H-31,442,28},summary,14,used>int64(p.budgetMB)*1048576?amber:mint,true,Justification::centredRight);
  }
  void rebuild(){
    roleRows.list.setVisible(false);clipSearch.setVisible(false);hideClipExtras();
    candidates.list.setVisible(false);
-   release();pads=nullptr;morphSlider=nullptr;macroKnobs.fill(nullptr);beatGrid=nullptr;stepKnobs.fill(nullptr);items.clear();shapes.clear();
+   release();pads=nullptr;morphSlider=nullptr;macroKnobs.fill(nullptr);wetKnobs.fill(nullptr);beatGrid=nullptr;stepKnobs.fill(nullptr);items.clear();shapes.clear();
    if(tab!=7){presetRows.list.setVisible(false);presetSearch.setVisible(false);}
    if(tab!=0){machines.list.setVisible(false);sounds.list.setVisible(false);deviceQuery.setVisible(false);soundQuery.setVisible(false);}
    revision=p.revision;
@@ -168,6 +197,9 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
    if(!validSound(sound))sound=p.sounds.empty()?-1:0;
    StringArray tabs{tr("Набор"),tr("Редактор"),tr("Микшер"),tr("Эффекты"),tr("Модуляция"),tr("Пресеты"),tr("Ритмы")};
    for(int i=0;i<tabs.size();++i){int t=i>=5?i+2:i;btn({194+i*85,14,83,37},tabs[i],[this,t]{change(t);},tab==t);}
+   transportBtn=&btn({1111,9,119,47},{},[this]{toggleTransport();});
+   transportBtn->setTitle(tr("Воспроизведение ритма CCD"));
+   updateTransport();
    if(tab==0)kit();else if(tab==1)edit();else if(tab==2)mixer();else if(tab==5||tab==6)properties();else if(tab==7)presetsPage();else if(tab==8){if(clipScreen&&extrasOpen)clipExtras();else if(clipScreen||p.clipActive)clipPanel();else beatsPage();}else rack();
    repaint();
  }
@@ -549,6 +581,24 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
    if(target<136)return rack.returns[target-134];
    return rack.master;
  }
+ void wetControl(R r,Strip& strip,int id){
+   auto& param=p.wetAutomation.parameter(target,id);
+   const bool send=(target==134&&id==5)||(target==135&&id==6);
+   auto& knob=control(r,send?tr("Возврат"):"Dry/Wet",strip.wet[id],0,100,.1,100," %");
+   wetKnobs[id]=&knob;
+   knob.setTitle(param.getName(64));
+   knob.setValue(strip.wet[id]*100.,dontSendNotification);
+   knob.onDragStart=[&param]{param.beginChangeGesture();};
+   knob.onDragEnd=[&param]{param.endChangeGesture();};
+   knob.onValueChange=[this,&knob,&strip,id,&param]{
+     const bool single=!knob.isMouseButtonDown();
+     if(single)param.beginChangeGesture();
+     strip.wet[id]=(float)(knob.getValue()*.01);
+     param.setValueNotifyingHost(strip.wet[id]);
+     if(single)param.endChangeGesture();
+     p.commit();
+   };
+ }
  void rack(){
    auto& strip=current();auto& engine=p.settings.rack;
    area({12,76,1216,662});
@@ -572,14 +622,17 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
        int x=36+i*400;area({x,152,385,162},bg);
        auto& f=strip.filters[i];
        caption(x+14,175,148,tr("Фильтр ")+(i?"B":"A"));
-       combo({x+15,218,137,35},{tr("Выкл."),tr("Низкие"),tr("Высокие"),tr("Полосовой"),tr("Режектор")},f.type,[this,&f](int n){f.type=n;p.commit();});
-       control({x+169,167,105,125},tr("Частота"),f.hz,20,20000,1,1000,tr(" Гц"),depth(2+i)).setSkewFactorFromMidPoint(1000);
-       control({x+278,167,97,125},"Q",f.q,.3,12,.01,.707);
+       combo({x+10,218,108,35},{tr("Выкл."),tr("Низкие"),tr("Высокие"),tr("Полосовой"),tr("Режектор")},f.type,[this,&f](int n){f.type=n;p.commit();});
+       control({x+121,167,96,125},tr("Частота"),f.hz,20,20000,1,1000,tr(" Гц"),depth(2+i)).setSkewFactorFromMidPoint(1000);
+       control({x+222,167,73,125},"Q",f.q,.3,12,.01,.707);
+       wetControl({x+301,167,78,125},strip,7+i);
      }
      caption(856,161,274,tr("Соединение фильтров"));
      combo({856,199,296,36},{tr("Последовательно A → B"),tr("Параллельно A + B")},strip.parallel?1:0,[this,&strip](int i){strip.parallel=i==1;p.commit();});
      btn({856,248,296,38},tr("Настроить модуляцию"),[this]{change(4);});
      caption(36,330,1100,tr("Цепочка обработки    /    перетаскивай названия для смены порядка"));
+     if(target==134||target==135)
+       text({731,327,464,29},tr("Возврат регулирует только обработанный сигнал"),14,mint,true,Justification::centredRight);
      for(int i=0;i<7;++i){
        int fx=strip.order[i],x=36+i*167;
        area({x,368,157,196},bg);
@@ -597,17 +650,20 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
          for(int k=from;k!=i;k+=(from<i?1:-1))std::swap(order[k],order[k+(from<i?1:-1)]);
          p.commit();refresh();
        };
-       control({x+19,425,120,125},tr("Глубина"),strip.fx[fx],0,1,.01,0,{},depth(4+fx));
+       control({x+4,425,72,125},tr("Глубина"),strip.fx[fx],0,1,.01,0,{},depth(4+fx));
+       wetControl({x+81,425,72,125},strip,fx);
      }
      toggle({822,93,186,35},tr("Сохранять хвосты"),engine.keepTails);
-     control({36,587,142,127},tr("Комната"),strip.roomSize,0,1,.01,.55);
-     control({184,587,142,127},tr("Задержка"),strip.delayMs,5,1000,1,250,tr(" мс"));
-     control({332,587,142,127},tr("Повторы"),strip.feedback,0,.95,.01,.36);
-     control({480,587,142,127},tr("Пинг-понг"),strip.ping,0,1,.01,0);
-     control({628,587,142,127},tr("Гейт реверба"),strip.gateMs,0,2000,1,0,tr(" мс"));
-     control({776,587,142,127},tr("Ход фильтра"),strip.sweep,0,1,.01,0);
-     control({924,587,142,127},tr("Ширина"),strip.width,0,2,.01,1);
-     control({1072,587,142,127},tr("Выход"),strip.trim,0,2,.01,1);return;
+     control({36,587,110,127},tr("Комната"),strip.roomSize,0,1,.01,.55);
+     control({152,587,110,127},tr("Задержка"),strip.delayMs,5,1000,1,250,tr(" мс"));
+     control({268,587,110,127},tr("Повторы"),strip.feedback,0,.95,.01,.36);
+     control({384,587,110,127},tr("Пинг-понг"),strip.ping,0,1,.01,0);
+     control({500,587,112,127},tr("Гейт реверба"),strip.gateMs,0,2000,1,0,tr(" мс"));
+     control({622,587,106,127},tr("Ход фильтра"),strip.sweep,0,1,.01,0);
+     wetControl({733,587,103,127},strip,9);
+     wetControl({968,587,103,127},strip,10);
+     control({857,587,106,127},tr("Ширина"),strip.width,0,2,.01,1);
+     control({1088,587,110,127},tr("Выход"),strip.trim,0,2,.01,1);return;
    }
    auto modNames=sources;
    for(int i=0;i<8;++i){

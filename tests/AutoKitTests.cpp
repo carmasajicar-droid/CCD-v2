@@ -13,6 +13,24 @@ Sound fixture(String name,String category={}){
     s.tonality=.65f;s.lowEnergy=.8f;s.highEnergy=.02f;s.noisiness=.03f;
     return s;
 }
+TEST(AutoKit,SideStickBrowserIndependentOfAssignedPlaybackSlot){
+    AutoKit pool;RoleConfig cfg;
+    pool.candidates[38]={1,2,3};
+    std::array<Sound,128> pads;
+    pads[38]=fixture("Snare 1","Snare");cfg.slots[38]=38;
+    EXPECT_EQ(buildRoles(cfg,pads).roles[37].used,38);
+    for(int rim:{-1,88}){
+        if(rim==88)pool.candidates[88]={4,5};
+        cfg.slots[37]=37;pads[37]=fixture("Snare 2","Snare");
+        auto routes=buildRoles(cfg,pads);
+        EXPECT_EQ(routes.roles[37].pad,37);
+        EXPECT_EQ(routes.roles[38].pad,38);
+        EXPECT_EQ(candidateRole(pool,cfg,37),rim==88?88:38);
+        EXPECT_EQ(candidateRole(pool,cfg,39),38);
+    }
+    pool.candidates[88].clear();cfg.fallback[88]=37;
+    EXPECT_EQ(candidateRole(pool,cfg,37),-1);
+}
 TEST(AutoKit,BassAndAudioEvidence){
     EXPECT_EQ(classifyRole(fixture("Bass Drum","Bass")),36);
     EXPECT_EQ(classifyRole(fixture("BD 01")),36);

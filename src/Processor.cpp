@@ -110,6 +110,7 @@ struct Processor::Impl : Timer {
    auto n=requested.exchange(-1);if(n>=0)owner.setBank(n);
    if(republish.exchange(false))owner.publish();
    for(int i=0;i<8;i++){float v=macros[i]->get();if(owner.settings.rack.macros[i]!=v){owner.settings.rack.macros[i]=v;}}
+   owner.wetAutomation.sync(owner.settings.rack);
    if(owner.bankManager)owner.presets().tick();
  }
  std::atomic<int> warning{-1};
@@ -272,6 +273,7 @@ Processor::Processor():AudioProcessor([]{
   for(int i=0;i<16;++i)b.addBus(false,i==0?"Main":"Out "+String(i+1),AudioChannelSet::stereo(),i==0);
   return b;
 }()),impl(std::make_unique<Impl>(*this)){
+ wetAutomation.install(*this);
  openCatalog();
  int initialIndex=0;
  for(int i=0;i<(int)devices.size();i++)if(devices[i].name=="Acetone Rhythm-Ace-FR6")initialIndex=i;
@@ -393,9 +395,9 @@ int Processor::currentVariant(int r)const{
 std::vector<int> Processor::variantsFor(int r)const{
  if(!isPositiveAndBelow(r,128)||loaded<0||browsing!=loaded)return {};
  if(!impl->poolReady){impl->pool=buildAutoKit(impl->source);impl->poolReady=true;}
- const auto& candidates=impl->pool.candidates[r];
- int via=roleTable.roles[r].used;
- return similarSounds(sounds,candidates.empty()&&via>=0?impl->pool.candidates[via]:candidates,currentVariant(r));
+ int via=candidateRole(impl->pool,roles,r);
+ if(via<0)return {};
+ return similarSounds(sounds,impl->pool.candidates[via],currentVariant(r));
 }
 void Processor::selectVariant(int r,int i){
  if(!isPositiveAndBelow(r,128)||!isPositiveAndBelow(i,(int)sounds.size())||browsing!=loaded)return;
@@ -655,6 +657,8 @@ void Processor::processBlock(AudioBuffer<float>& out,MidiBuffer& midi){
    auto& state=e.params.front();e.running=state.data;e.routes=state.routes;e.byRole=state.byRole;
  }
  for(int i=0;i<8;i++)e.running.rack.macros[i]=e.macros[i]->get();
+ wetAutomation.read(e.running.rack);
+ if(bankManager)bankManager->renderAmount(e.running);
  e.transport.receive();
  auto transport=e.transport.front();
  e.clipTransport.receive();
@@ -685,6 +689,7 @@ void Processor::processBlock(AudioBuffer<float>& out,MidiBuffer& midi){
  e.clipMidi.clear();
  e.player.render(e.clipMidi,out.getNumSamples(),e.rate.load(),bpm,ppq,playing&&ct.active,barLength,barStart);
  e.nextPPQ=ppq+out.getNumSamples()*bpm/(60.*e.rate.load());e.playing=playing;
+ transportTempo.store(bpm);
  currentStep=playing?int(std::floor(4*std::fmod(ppq+4.*(1+std::floor(std::abs(ppq)/4)),4.)))%16:-1;
  bool fading=e.fade.front().enabled;
  if(e.fade.receive()&&!fading)e.wet=e.fade.front().mix;
@@ -805,6 +810,7 @@ void Processor::commit(){
  auto& e=*impl;
  for(int i=0;i<8;++i)if(e.macros[i]->get()!=settings.rack.macros[i])
    e.macros[i]->setValueNotifyingHost(settings.rack.macros[i]);
+ wetAutomation.commit(settings.rack);
  e.params.send({settings,e.ticket.load(),roleTable,roles.enabled&&!keyboard});
  auto state=snapshot();
  if(bankManager){bankManager->edited();put(state,"presets",bankManager->state());}
@@ -819,6 +825,8 @@ void Processor::getStateInformation(MemoryBlock& bytes){
    if(rack.isObject()){
      Array<var> values;for(auto* p:impl->macros)values.add(p->get());
      put(rack,"macros",values);
+     auto params=rackFromVar(rack);wetAutomation.read(params);put(doc,"rack",rackToVar(params));
+     if(bankManager)bankManager->writeAmount(doc);
      auto text=JSON::toString(doc,true,10);bytes.replaceAll(text.toRawUTF8(),text.getNumBytesAsUTF8());
    }
  }

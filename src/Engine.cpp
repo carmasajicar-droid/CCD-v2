@@ -233,6 +233,10 @@ struct ExpressionVoice {
     ColourState state[2]{};
     float lp=0,lpMix=0,tilt=0,crossover=0,attack=0,decay=0;
     float quant=0,dac=0,drive=0,wet=0;
+    float bitWet=1,holdWet=1,dacWet=1,driveWet=1;
+    static float blend(float dry,float processed,float amount) noexcept {
+        return amount==1.f?processed:dry+amount*(processed-dry);
+    }
     double clock=1,increment=1;
     bool active=false;
     void start(const Expression& f,float velocity,double rate) noexcept {
@@ -240,18 +244,19 @@ struct ExpressionVoice {
         const float damping=jlimit(0.f,1.f,f.lowpass)*(1.f-velocity);
         if(damping>0){
             lp=pole(std::min(20000.,.45*rate)*std::exp2(-5.5*damping));
-            lpMix=std::min(1.f,4*damping);
+            lpMix=std::min(1.f,4*damping)*f.stageWet[0];
         }
-        tilt=.55f*jlimit(-1.f,1.f,f.tilt)*(2*velocity-1);
+        tilt=.55f*jlimit(-1.f,1.f,f.tilt)*(2*velocity-1)*f.stageWet[1];
         if(tilt!=0)crossover=pole(1100.);
-        attack=.8f*jlimit(-1.f,1.f,f.transient)*velocity;
+        attack=.8f*jlimit(-1.f,1.f,f.transient)*velocity*f.stageWet[2];
         if(attack!=0)decay=float(std::exp(-1./(.009*rate)));
         if(f.hardware && f.wet>0){
+            bitWet=f.stageWet[3];holdWet=f.stageWet[4];dacWet=f.stageWet[5];driveWet=f.stageWet[6];
             const auto bits=jlimit(4,24,roundToInt(jlimit(4.f,24.f,f.bits)));
-            if(bits<24)quant=float(1u<<(bits-1));
-            increment=std::min(1.,jlimit(2000.f,96000.f,f.rateHz)/rate);
-            if(f.dacHz<24000) dac=pole(jlimit(500.f,24000.f,f.dacHz));
-            drive=4.f*jlimit(0.f,1.f,f.drive);
+            if(bits<24&&bitWet>0)quant=float(1u<<(bits-1));
+            increment=holdWet>0?std::min(1.,jlimit(2000.f,96000.f,f.rateHz)/rate):1.;
+            if(f.dacHz<24000&&dacWet>0)dac=pole(jlimit(500.f,24000.f,f.dacHz));
+            drive=driveWet>0?4.f*jlimit(0.f,1.f,f.drive):0.f;
             if(quant||increment<1||dac||drive)wet=jlimit(0.f,1.f,f.wet);
         }
         active=lpMix||tilt||attack||wet;
@@ -267,17 +272,16 @@ struct ExpressionVoice {
         }
         x*=1.f+attack;
         if(!wet)return x;
-        if(latch){
-            c.held=x;
-            if(quant)c.held=std::round(jlimit(-quant,quant-1.f,x*quant))/quant;
-        }
-        float y=c.held;
+        float y=x;
+        if(quant)y=blend(x,std::round(jlimit(-quant,quant-1.f,x*quant))/quant,bitWet);
+        if(latch)c.held=y;
+        y=blend(y,c.held,holdWet);
         if(dac){
             c.dac1+=dac*(y-c.dac1);c.dac2+=dac*(c.dac1-c.dac2);
-            y=c.dac2;
+            y=blend(y,c.dac2,dacWet);
         }
         // Odd-symmetric soft saturation, unity at full scale.
-        if(drive)y=y*(1.f+drive)/(1.f+drive*std::abs(y));
+        if(drive)y=blend(y,y*(1.f+drive)/(1.f+drive*std::abs(y)),driveWet);
         return x+wet*(y-x);
     }
     void process(float& left,float& right,bool mono) noexcept {

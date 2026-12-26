@@ -48,6 +48,28 @@ TEST(ClipFile,TempoMeterTypeOneChannelSelectionAndRemap){
     EXPECT_EQ(d.hits[0].note,60);EXPECT_TRUE(d.pitched);
     auto backup=output;map[60]=-1;EXPECT_TRUE(writeClip(c,output,map).failed());EXPECT_EQ(output,backup);
 }
+TEST(ClipFile,NonGridEditKeepsOtherTrackAndSource){
+    auto raw=smf(960,{{13,0x99,37,106,65,37,0,9,38,100,26,38,0,0,255,47,0},
+                      {63,0x91,51,89,29,51,0,0,255,47,0}});
+    auto original=raw;
+    MidiClip c;ASSERT_TRUE(parseClip(raw,c).wasOk());ASSERT_EQ(c.hits.size(),3u);
+    auto second=c.hits[1];auto moved=c.hits[0];
+    moved.beat=47./961.;moved.length=11./963.;moved.velocity=73;
+    ASSERT_EQ(c.editHit(0,&moved),0);
+    ASSERT_EQ(c.editHit(2,nullptr),0);
+    auto extra=moved;extra.note=48;extra.beat=.232;
+    ASSERT_EQ(c.editHit(-1,&extra),2);
+    MidiClip restored;ASSERT_TRUE(parseClip(raw,restored).wasOk());
+    ASSERT_TRUE(restored.restoreHits(c.noteEdits));ASSERT_EQ(restored.hits.size(),3u);
+    EXPECT_EQ(restored.hits[0].beat,moved.beat);EXPECT_EQ(restored.hits[0].length,moved.length);
+    EXPECT_EQ(restored.hits[0].velocity,73);EXPECT_EQ(restored.hits[0].note,37);
+    EXPECT_EQ(restored.hits[1].track,1);EXPECT_EQ(restored.hits[1].channel,2);
+    EXPECT_EQ(restored.hits[1].beat,second.beat);EXPECT_EQ(restored.hits[2].note,48);
+    EXPECT_FALSE(restored.restoreHits(c.noteEdits.dropLastCharacters(1)));
+    EXPECT_EQ(restored.hits.size(),3u);EXPECT_EQ(raw,original);
+    while(!c.hits.empty())ASSERT_EQ(c.editHit(0,nullptr),0);
+    ASSERT_TRUE(restored.restoreHits(c.noteEdits));EXPECT_TRUE(restored.hits.empty());
+}
 TEST(ClipFile,SMPTETransitions){
     // 25 frames/s, 40 subframes, tempo switches after 500 ticks.
     auto data=smf(0xe728,{{0,0x99,38,86,0x83,0x74,255,81,3,15,66,64,

@@ -38,7 +38,129 @@ void push(std::deque<var>& stack,var doc){
 }
 }
 Presets::Presets(Processor& owner):store(File(String::fromUTF8(CCD_HOME)).getChildFile("Factory")),p(owner){
+ strength=new AudioParameterFloat(ParameterID("presetAmount",1),"Preset Amount",
+   NormalisableRange<float>(0.f,1.f),1.f,AudioParameterFloatAttributes()
+     .withLabel("%").withStringFromValueFunction([](float f,int){return String(f*100.,1);})
+     .withValueFromStringFunction([](String s){return s.getFloatValue()*.01f;}));
+ owner.addParameter(strength);
  pattern=beat();setNames(macroNames,{});baseline=last=full();
+}
+// The interpolation range belongs to the loaded preset, independently of A/B.
+std::unique_ptr<Presets::Point> Presets::endpoint()const{
+ auto point=std::make_unique<Point>();
+ point->settings=p.settings;
+ auto& doc=point->doc;doc=object();
+ put(doc,"shape",captureShape(p.settings,p.pads));
+ if(amountMask&1){
+   auto state=p.snapshot();removeKey(state,"midi");removeKey(state,"library");
+   put(doc,"project",state);
+ }
+ if(amountMask&16){
+   put(doc,"pattern",pattern.clone());put(doc,"midi",p.clipState());
+   put(doc,"roles",saveRoles(p.roles));
+ }
+ if(amountMask&8)put(doc,"names",getNames(macroNames));
+ return point;
+}
+var Presets::amountState()const{
+ auto v=object();put(v,"amount",amountValue);
+ if(source&&target){
+   put(v,"mask",amountMask);put(v,"from",source->doc);put(v,"to",target->doc);
+ }
+ return v;
+}
+void Presets::writeAmount(var& doc)const{
+ auto state=doc["presets"]["range"];
+ if(state.isObject())put(state,"host",strength->get());
+}
+void Presets::readAmount(const var& v){
+ amountMask=(int)v["mask"]&31;
+ auto decode=[&](var doc)->std::unique_ptr<Point>{
+   if(!doc["shape"].isObject())return {};
+   auto item=std::make_unique<Point>();item->doc=doc;
+   applyShape(item->settings,p.pads,doc["shape"],15,true);
+   return item;
+ };
+ source=decode(v["from"]);target=decode(v["to"]);
+ if(!source||!target)amountMask=0;
+ amountValue=jlimit(0.f,1.f,(float)v.getProperty("amount",1.f));
+ amountEdited=0;
+ auto value=jlimit(0.f,1.f,(float)v.getProperty("host",amountValue));
+ static_cast<AudioProcessorParameter*>(strength)->setValue(value);
+ if(value!=amountValue&&amountMask){
+   switchEndpoint(value>=.5f);
+   interpolate(value);
+ }
+ amountValue=value;
+ publishRange();
+}
+void Presets::clearAmount(){
+ source.reset();target.reset();amountMask=0;amountValue=1;amountEdited=0;
+ strength->setValueNotifyingHost(1);publishRange();
+}
+void Presets::publishRange(){
+ auto& r=ranges[writer];r.mask=amountMask&~locks&15;r.committed=amountValue;
+ if(r.mask){r.start=source->settings;r.end=target->settings;}
+ writer=middle.exchange(writer|4)&3;
+}
+void Presets::renderAmount(Settings& out)noexcept{
+ // Consume immutable endpoints. Never load a bank, touch JSON or allocate here.
+ if(middle.load()&4){reader=middle.exchange(reader)&3;automated=false;}
+ const auto& r=ranges[reader];if(!r.mask)return;
+ const auto value=strength->get();
+ if(!automated&&value==r.committed)return;
+ automated=value!=r.committed;
+ morphShape(out,r.start,r.end,value,r.mask);
+}
+bool Presets::switchEndpoint(bool useTarget){
+ auto mask=amountMask&~locks;
+ const auto& doc=(useTarget?target:source)->doc;
+ bool bank=(mask&1)&&doc["project"]["pads"].isArray();
+ if(bank){
+   auto state=doc["project"].clone();
+   put(state,"library",p.rootFolder().getFullPathName());
+   put(state,"stream",p.stream);put(state,"budget",p.budgetMB);
+   auto original=std::make_unique<Settings>(p.settings);
+   p.restore(state,false);p.settings=*original;
+ }
+ if(mask&8)setNames(macroNames,doc["names"]);
+ if(mask&16){
+   pattern=doc["pattern"].clone();
+   if(!(locks&1)&&doc["roles"].isObject()){
+     p.roles=readRoles(doc["roles"]);p.roleTable=buildRoles(p.roles,p.pads);
+   }
+   p.restoreClips(doc["midi"]);
+ }
+ return bank;
+}
+void Presets::interpolate(float value){
+ morphShape(p.settings,source->settings,target->settings,value,amountMask&~locks&15);
+}
+void Presets::amountGesture(bool start){
+ if(start){amountEdited=0;strength->beginChangeGesture();}
+ else{strength->endChangeGesture();amountEdited=0;}
+}
+void Presets::setAmount(float value){changeAmount(value,true);}
+void Presets::changeAmount(float value,bool manual){
+ if(!std::isfinite(value))return;
+ value=jlimit(0.f,1.f,value);if(value==amountValue)return;
+ ScopedValueSetter<bool> guard(internal,true);
+ if(manual){
+   double now=Time::getMillisecondCounterHiRes();
+   if(!amountEdited||now-amountEdited>500)remember();
+   amountEdited=now;
+   strength->setValueNotifyingHost(value);
+ }
+ const bool crossed=(value>=.5f)!=(amountValue>=.5f);
+ bool bank=false;
+ if(amountMask){
+   if(crossed)bank=switchEndpoint(value>=.5f);
+   interpolate(value);
+   dirty=true;
+ }
+ amountValue=value;
+ if(bank)p.publish();
+ sync();++p.revision;
 }
 int Presets::activeIndex() const{
  for(int i=0;i<(int)store.items.size();++i)if(store.items[i].id==activeId)return i;
@@ -53,7 +175,7 @@ var Presets::state()const{
  var v=object();put(v,"scope",scope);put(v,"locks",locks);put(v,"morphMacro",morphMacro);
  put(v,"id",activeId);put(v,"name",activeName);put(v,"dirty",dirty);
  put(v,"macroNames",getNames(macroNames));put(v,"pattern",pattern);put(v,"mix",mix);
- put(v,"blending",blending);put(v,"follow",followHost);
+ put(v,"range",amountState());put(v,"blending",blending);put(v,"follow",followHost);
  if(a)put(v,"a",a->doc);
  if(b)put(v,"b",b->doc);
  return v;
@@ -70,12 +192,14 @@ void Presets::readState(const var& v){
    applyShape(point->settings,p.pads,doc["shape"],15,true);return point;
  };
  a=point(v["a"]);b=point(v["b"]);hasA=bool(a);hasB=bool(b);
+ readAmount(v["range"]);
  previous.clear();next.clear();baseline=last=full();ignoreNext=true;
  if(a&&b&&(bool)v["blending"])startBlend();p.setDemo(false);
 }
-var Presets::full()const{
+var Presets::full(bool includeRange)const{
  var v=object();put(v,"project",p.snapshot());put(v,"shape",captureShape(p.settings,p.pads));
  put(v,"pattern",pattern);put(v,"macroNames",getNames(macroNames));
+ if(includeRange)put(v,"range",amountState());
  put(v,"name",activeName);put(v,"id",activeId);put(v,"dirty",dirty);
  return v;
 }
@@ -87,7 +211,7 @@ void Presets::stopBlend(){
 void Presets::sync(){
  ScopedValueSetter<bool> guard(internal,true);
  if(demo||followHost)p.setDemo(demo);
- p.commit();last=full();
+ publishRange();p.commit();last=full();
 }
 void Presets::edited(){
  if(internal)return;
@@ -129,7 +253,7 @@ void Presets::save(String name,String type,String tags,String author,String desc
  if(r.failed()){result(r);return;}
  activeId=id;activeName=name.trim();dirty=false;sync();baseline=last;report(ru("Сохранено • ")+activeName);
 }
-void Presets::apply(const var& data,String type,int mask){
+void Presets::apply(const var& data,String type,int mask,bool defer){
  ScopedValueSetter<bool> guard(internal,true);
  stopBlend();
  bool recallMap=(mask&1)&&data["project"].isObject();
@@ -160,6 +284,7 @@ void Presets::apply(const var& data,String type,int mask){
    }
    p.restoreClips(data.hasProperty("midi")?data["midi"]:data["project"]["midi"]);
  }
+ if(defer)return;
  if(recallMap)p.publish();
  sync();++p.revision;
 }
@@ -179,13 +304,22 @@ void Presets::load(int i){
  }
  if(item.type=="pattern"&&!data["pattern"]["lanes"].isArray()){report(ru("В файле нет ритма"));return;}
  remember();activeName=item.name;activeId=item.id;dirty=false;
- apply(data,item.type,mask);baseline=last;
+ ScopedValueSetter<bool> guard(internal,true);
+ amountEdited=0;amountMask=mask;
+ if((mask&4)&&(bool)data["shape"]["includeFilters"]&&!(locks&2))amountMask|=2;
+ source=endpoint();
+ apply(data,item.type,mask,true);
+ target=endpoint();
+ if(amountValue<.5f)switchEndpoint(false);
+ if(amountValue<1.f)interpolate(amountValue);
+ if((mask&1)&&data["project"].isObject())p.publish();
+ sync();++p.revision;baseline=last;
  if(!((mask&1)&&data["project"].isObject()))report(ru("Загружено • ")+item.name);
 }
 void Presets::restorePoint(const var& v){
  if(!v.isObject())return;
  activeId=v["id"].toString();activeName=v["name"].toString();dirty=(bool)v["dirty"];
- apply(v,"snapshot",31);
+ readAmount(v["range"]);apply(v,"snapshot",31);
 }
 void Presets::undo(){
  if(previous.empty()){report(ru("История пуста"));return;}
@@ -200,7 +334,7 @@ void Presets::revert(){
  remember();apply(baseline,"snapshot",scope&~locks);dirty=false;sync();
 }
 void Presets::init(){
- remember();stopBlend();
+ remember();stopBlend();clearAmount();
  int mask=31&~locks;
  auto clean=std::make_unique<Settings>();
  for(int i=0;i<128;i++){
@@ -214,7 +348,7 @@ void Presets::init(){
 }
 void Presets::resetMachine(){
  if(p.loaded<0||(locks&1)){report(ru("Набор не выбран или заблокирован"));return;}
- remember();stopBlend();ScopedValueSetter<bool> guard(internal,true);
+ remember();stopBlend();clearAmount();ScopedValueSetter<bool> guard(internal,true);
  p.resetLocalProfile();dirty=true;sync();report(ru("Сброшено для текущего проекта"));
 }
 void Presets::randomize(){
@@ -236,12 +370,12 @@ void Presets::randomize(){
 }
 void Presets::capture(bool sideB){
  auto& point=sideB?b:a;
- point=std::make_unique<Point>();point->doc=full();point->settings=p.settings;
+ point=std::make_unique<Point>();point->doc=full(false);point->settings=p.settings;
  hasA=bool(a);hasB=bool(b);stopBlend();sync();report(sideB?ru("Сохранено B"):ru("Сохранено A"));
 }
 void Presets::recall(bool sideB){
  auto& point=sideB?b:a;if(!point)return;
- remember();mix=sideB?1.f:0.f;
+ remember();clearAmount();mix=sideB?1.f:0.f;
  activeId=point->doc["id"].toString();activeName=point->doc["name"].toString();dirty=true;
  apply(point->doc,"snapshot",scope&~locks);
 }
@@ -253,7 +387,7 @@ void Presets::startBlend(){
 }
 void Presets::morph(float value){
  if(!a||!b||!(scope&~locks&15))return;
- if(!blending)remember();
+ if(!blending){remember();clearAmount();}
  mix=jlimit(0.f,1.f,value);
  morphShape(p.settings,a->settings,b->settings,mix,scope&~locks);
  if(isPositiveAndBelow(morphMacro,8))p.settings.rack.macros[morphMacro]=lastMacro=mix;
@@ -276,6 +410,7 @@ void Presets::setFollow(bool follow){
 }
 Result Presets::exportMidi(File file,int bars){return p.exportPattern(file,bars);}
 void Presets::tick(){
+ if(strength->get()!=amountValue)changeAmount(strength->get(),false);
  if(isPositiveAndBelow(morphMacro,8)&&a&&b){
    auto v=p.settings.rack.macros[morphMacro];
    if(v!=lastMacro){lastMacro=v;morph(v);}

@@ -34,6 +34,8 @@ struct Expression {
  bool human=false, hardware=false;
  float cents=4,levelDb=.6f,offsetMs=.65f; // 0..30, 0..3, 0..10
  float bits=12,rateHz=26000,dacHz=12000,drive=.12f,wet=1;
+ // Per-trigger blends: lowpass, tilt, attack, bit depth, rate, DAC, saturation.
+ std::array<float,7> stageWet{1,1,1,1,1,1,1};
  // bits 4..24 (24 = bypass), rateHz 2000..96000, dacHz 500..24000 (24000 bypass), drive/wet 0..1
  bool operator==(const Expression&) const = default;
 };

@@ -135,6 +135,7 @@
    btn({578,679,175,36},tr("Весь клип"),[this]{p.clipOptions.start=p.clipOptions.end=0;clipChanged();});
    text({772,680,434,34},String(c.bpmAt(0),1)+" BPM    /    "+String(c.endBeat,2)+tr(" четв.    /    ")+String(c.secondsAt(c.endBeat),2)+tr(" с"),16,mint,true);
  }
+#include "NoteEditor.h"
  void clipPanel(){
    clipScreen=true;
    btn({892,89,321,36},tr("Библиотека  /  Запись  /  Экспорт"),[this]{extrasOpen=true;refresh();});
@@ -154,8 +155,16 @@
    }
    if(clipDraftIndex!=p.clipIndex||clipDevice!=p.loaded){
      clipDraftIndex=p.clipIndex;clipDevice=p.loaded;clipPage=0;clipDraft.clear();clipInstrument=-1;
+     editIndex=-1;editRow=0;editStart=0;editSpan=4.;
    }
-   text({297,90,585,33},c->name,19,ink,true);
+   text({297,90,379,33},c->name,19,ink,true);
+   btn({682,89,201,36},noteEditor?tr("‹   Анализ нот"):tr("Редактор нот"),[this]{
+     noteEditor=!noteEditor;
+     if(noteEditor&&editIndex<0)if(auto* active=p.currentClip()){
+       for(int i=0;i<(int)active->hits.size();++i)if(active->accepts(active->hits[i])){focusHit(i);break;}
+     }
+     refresh();
+   },noteEditor);
    StringArray tracks{tr("Все дорожки")};
    for(int i=0;i<(int)c->tracks.size();++i)tracks.add(String(i+1)+"   "+c->tracks[i]);
    combo({25,145,250,35},tracks,c->track+1,[this](int i){
@@ -187,6 +196,7 @@
      text({622,145,590,35},clipUsesRoles()?tr("При смене роли включится «Своя карта»."):tr("Прямой режим. Номер ноты совпадает с номером пэда."),15,muted);
    }
    area({12,210,1216,384});area({12,605,1216,134});
+   if(noteEditor){clipRoll(*c);clipTransport(*c);return;}
    std::array<int,128> count{};
    for(const auto& hit:c->hits)if(c->accepts(hit)&&isPositiveAndBelow(hit.note,128))++count[hit.note];
    std::vector<int> notes;int missing=0,used=0;

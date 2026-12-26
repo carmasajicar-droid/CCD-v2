@@ -78,6 +78,26 @@ TEST_F(FeelTest,HoldBitsDacAndSaturation){
     feel.dacHz=24000;feel.drive=1;hit();EXPECT_GT(std::abs(left()),.25f);
     feel.wet=.5f;float target=(left()+value(0))*.5f;hit();EXPECT_NEAR(left(),target,1.e-6f);
 }
+TEST_F(FeelTest,IndependentDryWetAtEveryStage){
+    for(int stage=0;stage<7;++stage){
+        SCOPED_TRACE(stage);
+        feel={};feel.lowpass=1;feel.tilt=1;feel.transient=1;
+        feel.hardware=true;feel.bits=4;feel.drive=1;feel.rateHz=12000;feel.dacHz=1200;
+        feel.stageWet.fill(0);
+        hit(.25f);
+        for(int i=0;i<512;++i)ASSERT_EQ(left(i),value(i)*.25f);
+        feel.stageWet[stage]=1;hit(.25f);
+        std::array<float,512> processed{};
+        bool differs=false;
+        for(int i=0;i<512;++i){
+            processed[i]=left(i);
+            differs|=std::abs(left(i)-value(i)*.25f)>.0001f;
+        }
+        EXPECT_TRUE(differs);
+        feel.stageWet[stage]=.5f;hit(.25f);
+        for(int i=0;i<512;++i)ASSERT_NEAR(left(i),(processed[i]+value(i)*.25f)*.5f,1.e-6f);
+    }
+}
 TEST_F(FeelTest,HumanizeTriggerSnapshotAndMask){
     feel.human=true;feel.offsetMs=10;feel.levelDb=0;feel.cents=0;
     settings.pads[1].reverse=true;

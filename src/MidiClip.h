@@ -24,6 +24,11 @@ struct MidiClip {
     std::vector<ClipTempo> tempos{{}};
     std::vector<ClipMeter> meters{{}};
     int ppq=960; // SMPTE clips are converted to quarter notes before playback.
+    // Project-only note overlay. The original SMF remains the source of track
+    // names, meter and tempo maps, even if all its notes have been removed.
+    String noteEdits;
+    int editHit(int index,const ClipHit* value);
+    bool restoreHits(const String&);
     double secondsAt(double beat) const;
     double beatAt(double seconds) const;
     double bpmAt(double beat) const;

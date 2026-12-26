@@ -2,8 +2,9 @@
  bool dynamics=false;
  int previewVelocity=100;
  bool expressionActive(const Expression& f)const{
-   const bool converts=f.bits<23.5f||f.rateHz<p.getSampleRate()||f.dacHz<24000||f.drive>0;
-   return f.outputDb!=0||f.curve!=0||f.lowpass!=0||f.tilt!=0||f.transient!=0
+   const auto& w=f.stageWet;
+   const bool converts=(f.bits<23.5f&&w[3])||(f.rateHz<p.getSampleRate()&&w[4])||(f.dacHz<24000&&w[5])||(f.drive>0&&w[6]);
+   return f.outputDb!=0||f.curve!=0||(f.lowpass&&w[0])||(f.tilt&&w[1])||(f.transient&&w[2])
        ||(f.human&&(f.cents!=0||f.levelDb!=0||f.offsetMs!=0))||(f.hardware&&f.wet!=0&&converts);
  }
  static String familyOf(String x){
@@ -93,11 +94,19 @@
      auto& slider=control({x,y,111,137},title,v,lo,hi,step,reset,unit);
      slider.setEnabled(enabled);slider.setAlpha(enabled?1.f:.46f);
    };
-   text({444,166,344,30},tr("Тембр и атака"),19,ink,true);
-   knob(439,212,tr("Срез ВЧ"),f.lowpass,0,1,.01,0,{});
-   knob(562,212,tr("Наклон"),f.tilt,-1,1,.01,0,{});
-   knob(684,212,tr("Атака"),f.transient,-1,1,.01,0,{});
-   text({444,351,352,29},tr("Ноль отключает влияние силы удара."),14,muted);
+   auto stage=[this,&f](int x,int y,int index,String title,float& value,double lo,double hi,double step,double reset,String unit={}){
+     auto& main=control({x,y,111,94},title,value,lo,hi,step,reset,unit);
+     auto& mix=control({x,y+97,111,88},"Dry/Wet",f.stageWet[index],0,1,.01,1);
+     mix.setTitle(title+" Dry/Wet");
+     mix.textFromValueFunction=[](double t){return String(roundToInt(100*t))+" %";};
+     mix.valueFromTextFunction=[](const String& s){return s.getDoubleValue()*.01;};
+     mix.updateText();
+     if(index>=3&&!f.hardware)for(auto* s:{&main,&mix}){s->setEnabled(false);s->setAlpha(.46f);}
+   };
+   text({444,161,344,30},tr("Тембр и атака"),19,ink,true);
+   stage(439,196,0,tr("Срез ВЧ"),f.lowpass,0,1,.01,0);
+   stage(562,196,1,tr("Наклон"),f.tilt,-1,1,.01,0);
+   stage(684,196,2,tr("Атака"),f.transient,-1,1,.01,0);
    text({444,414,230,34},tr("Вариации ударов"),19,ink,true);
    toggle({694,413,97,36},f.human?tr("Вкл."):tr("Выкл."),f.human);
    knob(439,462,tr("Строй"),f.cents,0,30,.1,4,tr(" цент"),f.human);
@@ -106,14 +115,17 @@
    text({444,603,352,29},tr("Случайные отклонения для каждого удара."),14,muted);
    text({838,165,240,34},tr("Характер аппаратуры"),19,ink,true);
    toggle({1090,164,97,36},f.hardware?tr("Вкл."):tr("Выкл."),f.hardware);
-   knob(833,222,tr("Разрядность"),f.bits,4,24,1,12,tr(" бит"),f.hardware);
-   knob(956,222,tr("Частота"),f.rateHz,2000,96000,100,26000,tr(" Гц"),f.hardware);
-   knob(1079,222,tr("Фильтр ЦАП"),f.dacHz,500,24000,100,12000,tr(" Гц"),f.hardware);
-   area({841,383,345,1},edge);
-   knob(891,406,tr("Насыщение"),f.drive,0,1,.01,.12,{},f.hardware);
-   knob(1027,406,tr("Подмес"),f.wet,0,1,.01,1,{},f.hardware);
-   text({842,565,349,25},tr("24 бита отключают снижение разрядности."),14,muted);
-   text({842,592,349,25},tr("При 24 000 Гц фильтр ЦАП отключён."),14,muted);
+   stage(833,207,3,tr("Разрядность"),f.bits,4,24,1,12,tr(" бит"));
+   stage(956,207,4,tr("Частота"),f.rateHz,2000,96000,100,26000,tr(" Гц"));
+   stage(1079,207,5,tr("Фильтр ЦАП"),f.dacHz,500,24000,100,12000,tr(" Гц"));
+   area({841,405,345,1},edge);
+   stage(833,424,6,tr("Насыщение"),f.drive,0,1,.01,.12);
+   auto& mix=control({980,430,185,120},tr("Общий Dry/Wet"),f.wet,0,1,.01,1);
+   mix.textFromValueFunction=[](double t){return String(roundToInt(100*t))+" %";};
+   mix.valueFromTextFunction=[](const String& s){return s.getDoubleValue()*.01;};
+   mix.updateText();mix.setEnabled(f.hardware);mix.setAlpha(f.hardware?1.f:.46f);
+   text({956,565,234,25},tr("24 бита — без квантования"),14,muted);
+   text({956,592,234,25},tr("24 000 Гц — без фильтра ЦАП"),14,muted);
    text({37,663,284,43},tr("Копировать динамику"),16,muted,true);
    btn({254,663,193,43},tr("На категорию"),[this]{spreadExpression(false);}).setEnabled(occupied);
    btn({457,663,193,43},tr("На весь набор"),[this]{spreadExpression(true);}).setEnabled(occupied);

@@ -9,6 +9,7 @@ Expression coloured(){
     Expression e;e.outputDb=-2;e.curve=4;e.lowpass=.25f;e.tilt=-.375f;e.transient=.625f;
     e.human=true;e.cents=8;e.levelDb=1.5f;e.offsetMs=2.5f;
     e.hardware=true;e.bits=9;e.rateHz=18000;e.dacHz=6200;e.drive=.5f;e.wet=.75f;
+    e.stageWet={0,.125f,.25f,.375f,.5f,.625f,.75f};
     return e;
 }
 TEST(PresetShape,FactoryBusIsolation){
@@ -59,6 +60,7 @@ TEST(PresetShape,ExpressionMorphAndOptIn){
     morphShape(out,a,b,.5f,2);
     auto& x=out.pads[36].feel;
     EXPECT_TRUE(x.human);EXPECT_TRUE(x.hardware);EXPECT_EQ(x.wet,e.wet*.5f);
+    for(int i=0;i<7;++i)EXPECT_EQ(x.stageWet[i],.5f*(1+e.stageWet[i]));
     EXPECT_EQ(x.cents,e.cents*.5f);EXPECT_EQ(x.levelDb,e.levelDb*.5f);
     EXPECT_EQ(x.tilt,e.tilt*.5f);EXPECT_EQ(x.rateHz,e.rateHz);
     morphShape(out,a,b,0,2);EXPECT_EQ(x,Expression{});

@@ -20,6 +20,7 @@ struct RoleTable {
     std::array<RoleRoute,128> notes,roles;
 };
 // Always compute the role view. Direct bypasses this table on the audio thread.
+RoleTable resolveRoles(const RoleConfig&,const std::array<int,128>&);
 RoleTable buildRoles(const RoleConfig&,const std::array<Sound,128>&);
 String roleName(int role);
 String roleWarning(const RoleRoute&);

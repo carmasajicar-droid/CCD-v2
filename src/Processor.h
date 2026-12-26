@@ -1,5 +1,6 @@
 #pragma once
 #include "Model.h"
+#include "WetAutomation.h"
 #include "Roles.h"
 #include "ClipPlayer.h"
 #include "Presets.h"
@@ -28,6 +29,9 @@ public:
  bool recording()const;
  Result exportClip(File,int);
  void updateClip();
+ int editClipHit(int index,const ClipHit* value);
+ WetAutomation wetAutomation;
+ std::atomic<double> transportTempo{108.};
  Processor();
  Presets& presets(){return *bankManager;}
  ~Processor() override;

@@ -209,6 +209,60 @@ double MidiClip::beatAt(double sec)const{
     auto t=previous(tempos,sec,[](auto& v){return v.seconds;});
     return t.beat+(sec-t.seconds)*t.bpm/60.;
 }
+namespace {
+bool validHit(const ClipHit& h,int tracks){
+    return std::isfinite(h.beat)&&std::isfinite(h.length)&&h.beat>=0&&h.length>0&&
+           h.beat+h.length<=maxBeat&&h.note>=0&&h.note<128&&h.velocity>0&&h.velocity<128&&
+           h.track>=0&&h.track<tracks&&h.channel>0&&h.channel<=16;
+}
+}
+int MidiClip::editHit(int index,const ClipHit* value){
+    if(index< -1||index>=(int)hits.size()||(index==-1&&(!value||hits.size()>=maxHits)))return -1;
+    if(value&&!validHit(*value,(int)tracks.size()))return -1;
+    ClipHit h=value?*value:ClipHit{};
+    const bool sameTime=index>=0&&value&&hits[index].beat==h.beat;
+    if(sameTime)hits[index]=h;
+    else{
+        if(index>=0)hits.erase(hits.begin()+index);
+        if(value){
+            auto at=std::upper_bound(hits.begin(),hits.end(),h.beat,[](double beat,const auto& item){return beat<item.beat;});
+            index=(int)(at-hits.begin());hits.insert(at,h);
+        }else index=0;
+    }
+    if(value)endBeat=std::max(endBeat,h.beat+h.length);
+    // Store exact doubles, including off-grid timings converted from SMPTE.
+    // A type-0 export would merge tracks, lose filtered notes and round times.
+    juce::MemoryOutputStream out;
+    out.writeInt(1);out.writeInt((int)hits.size());out.writeDouble(endBeat);
+    for(auto& hit:hits){
+        out.writeDouble(hit.beat);out.writeDouble(hit.length);
+        out.writeByte((char)hit.note);out.writeByte((char)hit.velocity);
+        out.writeByte((char)hit.channel);out.writeShort((short)hit.track);
+    }
+    noteEdits=out.getMemoryBlock().toBase64Encoding();
+    return index;
+}
+bool MidiClip::restoreHits(const String& encoded){
+    MemoryBlock data;
+    const int size=encoded.getIntValue();
+    if(size<16||size>16+21*maxHits||!encoded.startsWith(String(size)+".")||
+       encoded.length()!=String(size).length()+1+(size*8+5)/6||!data.fromBase64Encoding(encoded))return false;
+    juce::MemoryInputStream in(data,false);
+    if(in.readInt()!=1)return false;
+    const auto count=in.readInt();
+    const auto end=in.readDouble();
+    if(count<0||count>maxHits||data.getSize()!=size_t(16+21*count)||
+       !std::isfinite(end)||end<=0||end>maxBeat)return false;
+    std::vector<ClipHit> notes(count);
+    double previous=0;
+    for(auto& h:notes){
+        h.beat=in.readDouble();h.length=in.readDouble();h.note=in.readByte();
+        h.velocity=in.readByte();h.channel=in.readByte();h.track=in.readShort();
+        if(!validHit(h,(int)tracks.size())||h.beat<previous||h.beat+h.length>end+1.e-8)return false;
+        previous=h.beat;
+    }
+    hits.swap(notes);endBeat=end;noteEdits=encoded;return true;
+}
 Result parseClip(const MemoryBlock& bytes,MidiClip& dest){
     try{
         check(bytes.getSize()<=maxBytes,"Файл MIDI больше 8 МБ");

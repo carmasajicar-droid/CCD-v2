@@ -100,6 +100,13 @@ inline int checkPresets(ccd::Processor& p,juce::File temp){
     bank.load(bi);bank.capture(true);
     bank.undo();if(p.settings.pads[36].tune!=-6)return fail(29,"undo");
     bank.redo();if(p.settings.pads[36].tune!=2)return fail(30,"redo");
+    bank.setAmount(0.f);if(p.settings.pads[36].tune!=-6)return fail(101,"amount zero");
+    bank.setAmount(.5f);if(std::abs(p.settings.pads[36].tune+2)>1e-5f)return fail(102,"amount half");
+    MemoryBlock mixState;p.getStateInformation(mixState);
+    bank.setAmount(1.f);if(p.settings.pads[36].tune!=2)return fail(103,"amount full");
+    p.setStateInformation(mixState.getData(),(int)mixState.getSize());
+    if(bank.amount()!=.5f||std::abs(p.settings.pads[36].tune+2)>1e-5f)return fail(104,"amount recall");
+    bank.setAmount(1.f);if(p.settings.pads[36].tune!=2)return fail(105,"amount target recall");
     bank.recall(false);if(p.settings.pads[36].tune!=-6)return fail(31,"A recall");
     bank.recall(true);if(p.settings.pads[36].tune!=2)return fail(32,"B recall");
     bank.morph(.5f);

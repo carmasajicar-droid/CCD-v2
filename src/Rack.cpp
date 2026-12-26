@@ -26,6 +26,7 @@ var stripToVar(const Strip& s){
     auto v=obj();
     put(v,"parallel",s.parallel);
     put(v,"fx",values(s.fx));
+    if(s.wet!=Strip{}.wet)put(v,"wet",values(s.wet));
     put(v,"order",values(s.order));
     put(v,"send2",s.send2);
     put(v,"feedback",s.feedback);
@@ -62,6 +63,7 @@ Strip stripFromVar(const var& v){
     s.gateMs=number(v["gateMs"],0,0,2000);
     s.sweep=number(v["sweep"],0,0,1);
     read(v["fx"],7,[&](int i,const var& x){s.fx[i]=number(x,0,0,1);});
+    read(v["wet"],11,[&](int i,const var& x){s.wet[i]=number(x,1,0,1);});
     int mask=0; auto order=s.order;
     read(v["order"],7,[&](int i,const var& x){
         int n=(int)number(x,-1,-1,6);
@@ -124,6 +126,12 @@ struct Stereo {
     Stereo operator-(Stereo b)const{return {l-b.l,r-b.r};}
 };
 float unit(float x){return std::clamp(x,0.f,1.f);}
+Stereo blendWet(Stereo x,Stereo y,float amount){
+    // Exact endpoints preserve the legacy signal and the original dry samples.
+    if(amount==1)return y;
+    if(amount==0)return x;
+    return x+(y-x)*amount;
+}
 struct Ring {
     std::vector<Stereo> samples;
     int pos=0,available=0;
@@ -167,14 +175,18 @@ struct PathState {
     Stereo tone{},damp[4]{};
     float fast=0,slow=0,compressor=1;
     float mix[7]{},target[7]{};
+    std::array<float,11> wet{1,1,1,1,1,1,1,1,1,1,1};
     bool parallel=false;
     std::array<int,7> order{0,1,2,3,4,5,6};
     float delayMs=250,feedback=.36f,roomSize=.55f;
     Stereo filtered(Stereo x){
-        if(sweepFilter.type)x=sweepFilter.run(x);
+        if(sweepFilter.type)x=blendWet(x,sweepFilter.run(x),wet[9]);
+        auto stage=[&](int i,Stereo in){
+            return blendWet(in,filter[i].run(in),wet[7+i]);
+        };
         if(parallel&&filter[0].type&&filter[1].type)
-            return (filter[0].run(x)+filter[1].run(x))*.5f;
-        return filter[1].run(filter[0].run(x));
+            return (stage(0,x)+stage(1,x))*.5f;
+        return stage(1,stage(0,x));
     }
 };
 struct Channel : PathState {
@@ -236,7 +248,7 @@ struct Channel : PathState {
         for(int i=0;i<7;++i)target[i]=unit(s.fx[i]+delta[4+i]);
         if(aux>=0 && target[aux+5]==0)target[aux+5]=1;
         if(initial){
-            trim=s.trim;width=s.width;
+            trim=s.trim;width=s.width;wet=s.wet;
             gainL=destL;gainR=destR;
             std::copy_n(target,7,mix);initial=false;
         }
@@ -276,6 +288,9 @@ struct Rack::Impl {
             float& m=c.mix[i];
             m=smoothTo(m,c.target[i]);
             if(i<5&&m==0)continue;
+            // A's room and B's delay are wet-only returns. Their zero is
+            // silence because the dry path already reaches the mix bus.
+            const Stereo dry=aux>=0&&i==5+aux?Stereo{}:x;
             if(i==0){
                 c.tone=c.tone+(x-c.tone)*eq;
                 x=x+(x-c.tone*1.5f)*(.75f*m);
@@ -313,7 +328,7 @@ struct Rack::Impl {
                     if(gate==0){
                         if(commit)memory.room.available=0;
                         for(auto& d:c.damp)d={};
-                        x=x*(aux==0?0.f:1.f-.5f*m);
+                        x=blendWet(dry,x*(aux==0?0.f:1.f-.5f*m),c.wet[i]);
                         continue;
                     }
                     sum=sum*gate;
@@ -331,6 +346,7 @@ struct Rack::Impl {
                 }
                 x=x*(aux==1?0.f:1.f-.45f*m)+y;
             }
+            x=blendWet(dry,x,c.wet[i]);
         }
         return x;
     }
@@ -345,7 +361,7 @@ struct Rack::Impl {
            std::none_of(s.fx.begin(),s.fx.end(),[](float f){return f!=0;}) &&
            std::none_of(s.mods.begin(),s.mods.end(),[](auto& m){return m.source&&m.amount;})){
             c.gainL=c.gainR=c.width=c.trim=1.f;c.initial=false;
-            std::fill_n(c.mix,7,0.f);
+            std::fill_n(c.mix,7,0.f);c.wet=s.wet;
             return;
         }
         bool active=false;
@@ -359,6 +375,8 @@ struct Rack::Impl {
         }
         for(int j=0;j<n;++j){
             if(j%16==0)c.control(s,p,rate,clock+j,(float)phase+j*p.lfoHz/rate,gain,pan,aux);
+            for(int i=0;i<11;++i)
+                if(c.wet[i]!=s.wet[i])c.wet[i]=smoothTo(c.wet[i],unit(s.wet[i]));
             Stereo x{left[j],right[j]};
             if(c.transition>0){
                 auto old=effects(c.previous,c,c.previous.filtered(x),p.keepTails,aux,false,j);
@@ -370,7 +388,7 @@ struct Rack::Impl {
             if(c.width!=1||s.width!=1){
                 c.width=smoothTo(c.width,s.width);
                 float mid=(x.l+x.r)*.5f,side=(x.l-x.r)*.5f*c.width;
-                x={mid+side,mid-side};
+                x=blendWet(x,{mid+side,mid-side},c.wet[10]);
             }
             if(c.trim!=1||s.trim!=1){
                 c.trim=smoothTo(c.trim,s.trim);
