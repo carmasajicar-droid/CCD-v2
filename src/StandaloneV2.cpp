@@ -54,7 +54,10 @@ public:
         juce::PropertiesFile::Options options;
         options.applicationName=getApplicationName();
         options.filenameSuffix=".settings";
-        options.folderName="CCD_v2";
+        // Keep the standalone window and device settings in the same isolated
+        // profile as the editor when launching a portable test instance.
+        options.folderName=ccd::paths::profileRoot()==juce::File()
+            ?juce::String("CCD_v2"):ccd::paths::roaming().getFullPathName();
         storage.setStorageParameters(options);
         window=std::make_unique<juce::StandaloneFilterWindow>(
             getApplicationName(),juce::Colour(0xff17191d),probe?nullptr:storage.getUserSettings(),false);

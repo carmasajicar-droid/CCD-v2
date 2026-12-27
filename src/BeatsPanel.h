@@ -149,10 +149,10 @@
          v=p.currentClip()->hits[i].velocity;rat=int(ids.size());
        }
        R cell{x,y+2,56,34};
-       auto colour=v>0?chromeColour(0x500b1a).interpolatedWith(chromeColour(0xb10723),v/127.f):((k/4)%2?chromeColour(0x19191b):chromeColour(0x252528));
+       auto colour=v>0?chromeColour(ccd::chrome::tone(0x500b1a,0x1e4354,0xffc55e)).interpolatedWith(chromeColour(ccd::chrome::tone(0xb10723,0x0c7385,0xff8d12)),v/127.f):((k/4)%2?chromeColour(ccd::chrome::tone(0x19191b,0x17212c,0xe1bf95)):chromeColour(ccd::chrome::tone(0x252528,0x202e3a,0xd4b28b)));
        auto fill=mute?colour.darker(.5f):colour;
        box(g,cell,fill,4);
-       g.setColour(v>0?chromeColour(0xf6455b):chromeColour(0x37373a));g.drawHorizontalLine(y+2,float(x+3),float(x+53));
+       g.setColour(v>0?chromeColour(ccd::chrome::tone(0xf6455b,0x88efff,0x9c4603)):chromeColour(ccd::chrome::tone(0x37373a,0x374b56,0xb7865a)));g.drawHorizontalLine(y+2,float(x+3),float(x+53));
        if(v>0){
          auto textColour=ink;
          label(g,rat>1?cell.withTrimmedLeft(6):cell,String(v),14,textColour,true,rat>1?Justification::centredLeft:Justification::centred);

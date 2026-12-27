@@ -1,3 +1,7 @@
+# CCD 2.0.12 · Windows x64, 28.12.2026
+
+CCDPreview --skins, Check-V2.ps1 100/100, Direct 44.1/48 кГц без разницы, CCDHost 2189 параметров и 155 встроенных пресетов, pluginval 1.0.4 strict 8 GUI SUCCESS. Выбор тем и его сохранение подтверждены автоматически. Полный ручной цикл standalone и реальная FL Studio не подтверждены. SHA256 VST3 D88E7C7867D3D606F70C42B7DF7A92F4F6F0826DA12D24BD04B622E4D4D80081; standalone F147AD5FAFCE0D26DE8F1A60C2A849B02538B420F5E915E4808CA949EB6A7EDF.
+
 # CCD v2 · Состояние работы
 
 ## 2.0.11 · переносимость · Windows x64, 28.12.2026

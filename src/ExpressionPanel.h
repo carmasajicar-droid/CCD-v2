@@ -55,10 +55,10 @@
  void expressionPanel(){
    auto& f=p.settings.pads[note].feel;
    bool occupied=p.pads[note].name.isNotEmpty();
-   area({32,152,384,491},Colour(0xff292d33));
-   area({426,152,384,240},Colour(0xff292d33));
-   area({426,402,384,241},Colour(0xff292d33));
-   area({820,152,386,491},Colour(0xff292d33));
+   area({32,152,384,491},dynamicsPanel);
+   area({426,152,384,240},dynamicsPanel);
+   area({426,402,384,241},dynamicsPanel);
+   area({820,152,386,491},dynamicsPanel);
    text({49,166,320,30},tr("Velocity Response"),19,ink,true);
    combo({49,207,350,34},{tr("Linear"),tr("Soft"),tr("Hard"),tr("Fixed"),tr("S-Curve")},f.curve,[this,&f](int i){
      f.curve=i;p.commit();refresh();

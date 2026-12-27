@@ -287,10 +287,13 @@ int check207(File folder){
  return 0;
 }
 #include "WavDrop.inc"
+#include "FinishTests.inc"
 int wmain(int argc,wchar_t**argv){
  bool labelsOnly=argc==3&&String(argv[2])=="--labels";
- if(argc!=2&&!labelsOnly)return 1;
+ bool skins=argc==3&&String(argv[2])=="--skins";
+ if(argc!=2&&!labelsOnly&&!skins)return 1;
  ScopedJuceInitialiser_GUI gui;
+ if(skins)return checkFinishes(File(argv[1]));
  auto proc=std::make_unique<ccd::Processor>();
  auto& p=*proc;
  p.prepareToPlay(44100,128);

@@ -1,5 +1,6 @@
 #pragma once
 #include "MetalParts.h"
+#include "V2Paths.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <functional>
 #include <map>
@@ -9,8 +10,16 @@ namespace ccd::ui {
 using namespace juce;
 using R = Rectangle<int>;
 inline String tr(const char* x) { return String::fromUTF8(x); }
-inline const Colour bg(0xff0a0a0c),panel(0xff141416),face(0xff242426),edge(0xff48484a),
- ink(0xfff7f7f8),muted(0xffd6d6d9),faint(0xffb7b7be),amber(0xffff6c79),mint(0xffdedee2);
+using chrome::solar;
+inline Colour bg,panel,face,edge,ink,muted,faint,amber,mint,dynamicsPanel,channelMark;
+inline void palette(int index){
+ chrome::theme=index;solar=index==2;
+ dynamicsPanel=Colour(chrome::tone(0xff292d33,0xff242f3c,0xffdeb992));
+ channelMark=Colour(chrome::tone(0xffff304f,0xff6af6ff,0xffff9b14));
+bg=Colour(ccd::chrome::tone(0xff0a0a0c,0xff090f15,0xffedd3b3)),panel=Colour(ccd::chrome::tone(0xff141416,0xff171e28,0xffe8c9a7)),face=Colour(ccd::chrome::tone(0xff242426,0xff283440,0xffd2aa7e)),edge=Colour(ccd::chrome::tone(0xff48484a,0xff485866,0xff926843)),
+ ink=Colour(ccd::chrome::tone(0xfff7f7f8,0xfff1fbff,0xff29190d)),muted=Colour(ccd::chrome::tone(0xffd6d6d9,0xffc2dce7,0xff49301f)),faint=Colour(ccd::chrome::tone(0xffb7b7be,0xff9cb5c3,0xff624631)),amber=Colour(ccd::chrome::tone(0xffff6c79,0xff78efff,0xff8e3405)),mint=Colour(ccd::chrome::tone(0xffdedee2,0xffcbf7ff,0xff503523));
+}
+#include "VTheme.inc"
 #include "BlackChrome.h"
 inline Font font(float n,bool bold=false) {return Font(FontOptions("Segoe UI",n*1.04f,bold?Font::bold:Font::plain));}
 inline void box(Graphics& g,R r,Colour c,float radius=5){
@@ -35,6 +44,7 @@ inline String category(String x){
 }
 inline Colour hue(String){return amber;}
 struct Style final:LookAndFeel_V4{
+ SharedResourcePointer<FinishState> finish;
  Metal parts;
  Image base;float scale=0;
  void background(Graphics&g){
@@ -45,7 +55,9 @@ struct Style final:LookAndFeel_V4{
    }
    g.drawImage(base,F(0,0,1240,780),RectanglePlacement::stretchToFit);
  }
- Style(){
+ Style(){recolour();}
+ void recolour(){
+   parts.tiles.clear();base=Image();
    setColour(Slider::textBoxTextColourId,ink);setColour(ComboBox::textColourId,ink);
    setColour(ComboBox::arrowColourId,ink);setColour(ComboBox::focusedOutlineColourId,amber);
    setColour(Label::textColourId,ink);setColour(PopupMenu::textColourId,ink);
@@ -54,7 +66,10 @@ struct Style final:LookAndFeel_V4{
    setColour(TextEditor::focusedOutlineColourId,amber);setColour(TextEditor::textColourId,ink);
    setColour(ComboBox::backgroundColourId,face);setColour(ComboBox::outlineColourId,edge);
    setColour(PopupMenu::backgroundColourId,panel);setColour(PopupMenu::highlightedBackgroundColourId,edge);
-   setColour(PopupMenu::highlightedTextColourId,amber);setColour(ScrollBar::thumbColourId,faint);
+   setColour(PopupMenu::highlightedTextColourId,solar?bg:ink);setColour(ScrollBar::thumbColourId,faint);
+   setColour(TextEditor::highlightColourId,amber);
+   setColour(TextEditor::highlightedTextColourId,bg);
+   setColour(CaretComponent::caretColourId,ink);
    setColour(Slider::textBoxOutlineColourId,Colours::transparentBlack);
  }
  Font getComboBoxFont(ComboBox&)override{return font(14);}
@@ -85,7 +100,7 @@ struct Style final:LookAndFeel_V4{
    else if(st==Slider::LinearHorizontal&&w>24&&h>=12){
      float cy=y+h*.5f;
      parts.inset(g,{float(x),cy-3.5f,float(w),7.f},3);
-     g.setColour(s.isEnabled()?chromeColour(0xec1735):edge);g.fillRect(float(x),cy-1.3f,jmax(0.f,v-x),2.6f);
+     g.setColour(s.isEnabled()?chromeColour(chrome::tone(0xec1735,0x6aefff,0xad4f0e)):edge);g.fillRect(float(x),cy-1.3f,jmax(0.f,v-x),2.6f);
      F grip(v-5,cy-7,10,14);g.setGradientFill(Metal::chrome(grip,true));g.fillRoundedRectangle(grip,2);
      g.setColour(bg);g.fillRect(v-4,cy-1,8.f,2.f);
      if(s.isMouseOverOrDragging()&&s.isEnabled()){g.setColour(ink);g.drawRoundedRectangle(grip.expanded(1),2,1);}

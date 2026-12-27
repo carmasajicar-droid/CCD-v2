@@ -1,1 +1,4 @@
 "Samples/Roland TR-909/Set1/TR909SET.TXT" -text
+Samples/COLX/COLX_license.txt -text whitespace=-blank-at-eof
+Samples/KIWI/KIWI_license.txt -text whitespace=-blank-at-eof
+Samples/C-500r/C-500r_license.txt -text whitespace=-blank-at-eof

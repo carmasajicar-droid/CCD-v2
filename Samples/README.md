@@ -13,3 +13,6 @@ The audio files in `CCD Starter Kit` are made available under [CC0 1.0 Universal
 ## Roland TR-909 Set1 — separate redistribution terms
 
 160 original WAVs recorded by Rob Roy Recordings (1995), supplied as an intact set with [TR909SET.TXT](Roland%20TR-909/Set1/TR909SET.TXT). The author permits free redistribution of the complete unchanged set with its original text file, not redistribution for profit. The pack remains subject to those terms; it is not licensed under the CCD source code's AGPL-3.0 or the CCD Starter Kit's CC0 dedication. Do not remove, add, alter, or sell the files as part of this sample set. The remainder of the external drum machine collection is not included.
+## COLX, KIWI and C-500r — separate licenses
+
+COLX (353 WAV), KIWI (61 WAV), C-500r (86 WAV) supplied with their original licenses: [COLX](COLX/COLX_license.txt), [KIWI](KIWI/KIWI_license.txt), [C-500r](C-500r/C-500r_license.txt). Each pack permits free redistribution with its license file and use in works, including commercial productions. Not AGPL-3.0 or CC0. Total five bundled packs: 676 WAV.

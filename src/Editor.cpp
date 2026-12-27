@@ -15,10 +15,11 @@ String noteName(int n){return MidiMessage::getMidiNoteName(n,true,true,4);}
 const StringArray typeIds{"Drums","Sampler","Synth","Percussion"};
 const StringArray typeNames{tr("Drums"),tr("Sampler"),tr("Synth"),tr("Percussion")};
 String typeLabel(String v){int i=typeIds.indexOf(v);return i>=0?typeNames[i]:v;}
-struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,AsyncUpdater{
+struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,AsyncUpdater,private FinishState::Listener{
  Processor& p;
  Style style;
  TextButton motion;
+#include "Finish.inc"
  int chromeMode=1,chromeTick=0;
  std::array<bool,128> available{};
  int checkedRevision=-1;
@@ -82,17 +83,18 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
  }
  Board(Processor& processor):p(processor){
    setLookAndFeel(&style);setSize(W,H);
+   setupLogo();
    addAndMakeVisible(motion);motion.setBounds(586,746,127,24);
    motion.setTitle(tr("Chassis Reflection"));
    motion.onClick=[this]{setMotion((chromeMode+1)%3);};setMotion(1);
    for(auto* q:{&deviceQuery,&soundQuery}){
-     if(q==&deviceQuery){q->setColour(TextEditor::outlineColourId,chromeColour(0xff3c53));}
+     if(q==&deviceQuery){q->setColour(TextEditor::outlineColourId,chromeColour(ccd::chrome::tone(0xff3c53,0x4cadbd,0xad550d)));}
      q->setFont(font(16));q->setIndents(10,6);q->setTextToShowWhenEmpty(q==&deviceQuery?tr("Search devices or tags"):tr("Search sounds or groups"),muted);
      q->onTextChange=[this,q]{if(q==&deviceQuery)filterMachines();else filterSounds();};
    }
    wireRows();wireRoles();wireVariants();wireClips();wireClipExtras();wirePresets();rebuild();startTimerHz(30);
  }
- ~Board()override{stopTimer();cancelPendingUpdate();release();stopRolePreview();if(beatAudition>=0)p.hit(beatAudition,0);setLookAndFeel(nullptr);}
+ ~Board()override{style.finish->listeners.remove(this);stopTimer();cancelPendingUpdate();release();stopRolePreview();if(beatAudition>=0)p.hit(beatAudition,0);setLookAndFeel(nullptr);}
  bool validDevice(int i)const{return isPositiveAndBelow(i,(int)p.devices.size());}
  bool validSound(int i)const{return isPositiveAndBelow(i,(int)p.sounds.size());}
  void release(){if(held>=0){p.hit(held,0);held=-1;}}
@@ -164,7 +166,7 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
    }
    for(int i=0;i<2;++i)meter[i]=jmax(meter[i]*.87f,p.levels[i].load());
    if(dirty&&pads)pads->repaint();
-   repaint(799,8,309,54);repaint(12,H-36,W-24,28);
+   repaint(799,8,309,54);if(chrome::theme)repaint(123,34,69,21);repaint(12,H-36,W-24,28);
  }
  template<class T> T& place(T& c,R r){
    addAndMakeVisible(c);c.setBounds(r);return c;
@@ -172,15 +174,21 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
  template<class T> T& make(R r){
    auto t=std::make_unique<T>();auto& c=place(*t,r);items.push_back(std::move(t));return c;
  }
- void area(R r,Colour c=panel){shapes.push_back([this,c,r](Graphics&g){if(!g.clipRegionIntersects(r))return;
+ static const Colour* colourRole(Colour value){
+   for(auto* role:{&panel,&face,&bg,&edge,&ink,&muted,&faint,&amber,&mint,&channelMark,&dynamicsPanel})
+     if(value==*role)return role;
+   return nullptr;
+ }
+ void area(R r,Colour value=panel){shapes.push_back([this,value,role=colourRole(value),r](Graphics&g){if(!g.clipRegionIntersects(r))return;
+     auto c=role?*role:value;
      if(c==panel&&r.getHeight()>50)style.parts.cached(g,r.toFloat(),"panel",[](Graphics&layer,F b){steel(layer,b);});
      else if(tab==2&&r.getHeight()==575){
        style.parts.inset(g,r.toFloat(),5);
-       g.setGradientFill(ColourGradient(chromeColour(c==face?0x28282a:0x19191b),r.getX(),146.f,bg,r.getX()+65.f,534.f,false));
+       g.setGradientFill(ColourGradient(chromeColour(c==face?ccd::chrome::tone(0x28282a,0x263342,0xf7deb8):ccd::chrome::tone(0x19191b,0x17212c,0xe1bf95)),r.getX(),146.f,bg,r.getX()+65.f,534.f,false));
        g.fillRoundedRectangle(r.toFloat().reduced(1.5f),4);
      }else box(g,r,c);});}
  void text(R r,String str,float size=15,Colour c=ink,bool bold=false,int align=Justification::centredLeft){
-   shapes.push_back([=](Graphics&g){label(g,r,str,size,c,bold,align);});
+   shapes.push_back([=,role=colourRole(c)](Graphics&g){label(g,r,str,size,role?*role:c,bold,align);});
  }
  void caption(int x,int y,int w,String s){text({x,y,w,24},s.toUpperCase(),13,muted,true);}
  TextButton& btn(R r,String s,std::function<void()> cb,bool on=false){
@@ -234,6 +242,7 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
      }
    }
    if(!g.clipRegionIntersects({0,8,W,764}))return;
+if(!ccd::chrome::theme){
    for(int i=0;i<7;++i){int h=std::array<int,7>{12,22,32,20,27,15,8}[i];box(g,{24+i*5,32-h/2,3,h},ink,1);}
    label(g,{62,3,119,37},"CCD v2",29,ink,true);
    label(g,{63,34,128,21},p.keyboard?tr("KEYS"):p.roles.enabled?tr("ROLE MAP"):tr("DIRECT"),12,p.roles.enabled&&!p.keyboard?mint:muted,true);
@@ -242,11 +251,32 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
    label(g,{804,23,204,32},validDevice(p.loaded)?p.devices[p.loaded].name:tr("No kit loaded"),17,ink,true);
    for(int c=0;c<2;++c)for(int i=0;i<13;++i){
      auto active=Decibels::gainToDecibels(meter[c],-60.f)>-60.f+5.f*i;
-     auto tone=i<4?chromeColour(0x646467):i<8?ink:i<11?chromeColour(0xff203d):chromeColour(0x990724);
+     auto tone=i<4?chromeColour(0x646467):i<8?ink:i<11?chromeColour(ccd::chrome::tone(0xff203d,0x76efff,0xffaf26)):chromeColour(ccd::chrome::tone(0x990724,0xc5ffff,0xa64609));
      box(g,{1014+i*7,14+c*10,5,8},active?tone:chromeColour(0x353538),2);
      if(active&&i==12){g.setColour(ink);g.fillRect(1101,14+c*10,1,8);}
    }
    label(g,{1005,34,104,23},String(p.transportTempo.load(),1)+" BPM",15,amber,true,Justification::centred);
+}else {
+   g.setColour(ink);g.setFont(Font(FontOptions(solar?"Georgia":"Segoe UI",solar?26.f:25.f,solar?Font::italic:Font::bold)));
+   g.drawText("CCD v2",28,9,115,30,Justification::centredLeft);
+   label(g,{29,36,99,19},solar?"S O L A R   T A P E":"G L A C I E R",12,amber,true);
+   label(g,{124,11,67,20},p.keyboard?"KEYS":p.roles.enabled?"ROLE MAP":"DIRECT",11,muted,true);
+   label(g,{124,35,67,18},hasProcessing()?"PROCESSED":"ORIGINAL",10.5f,muted,true);
+   if(solar){
+     label(g,{800,10,134,21},validDevice(p.loaded)?p.devices[p.loaded].name:"No kit loaded",14,ink,true);
+     box(g,{801,33,125,23},chromeColour(0x2a160c),3);
+     label(g,{801,33,125,23},String(p.transportTempo.load(),1)+" BPM",16,chromeColour(0xffb438),true,Justification::centred);
+     vu(g,936,meter[0],0);vu(g,1023,meter[1],1);
+   }else{
+     box(g,{800,12,305,44},chromeColour(0x060e15),3);
+     label(g,{809,13,189,19},validDevice(p.loaded)?p.devices[p.loaded].name:"No kit loaded",14,ink,true);
+     for(int c=0;c<2;++c)for(int i=0;i<30;++i){
+       auto active=Decibels::gainToDecibels(meter[c],-60.f)>-60.f+2.f*i;
+       box(g,{810+i*6,35+c*8,4,5},active?(i<26?amber:ink):chromeColour(0x20343e),1);
+     }
+     label(g,{991,12,113,44},String(p.transportTempo.load(),1)+" BPM",20,amber,true,Justification::centred);
+   }
+}
    for(auto& draw:shapes)draw(g);
    auto progress=p.progress.load();
    if(progress>0&&progress<1)box(g,{12,H-33,(int)((W-24)*progress),2},amber,1);
@@ -390,7 +420,7 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
      btn({526,153,42,34},tr("★"),[this]{auto& m=p.devices[p.browsing];m.favourite=!m.favourite;p.updateDevice(p.browsing);refresh();},d.favourite);
      combo({573,153,70,34},{tr("—"),tr("1 ★"),tr("2 ★"),tr("3 ★"),tr("4 ★"),tr("5 ★")},d.rating,[this](int v){p.devices[p.browsing].rating=v;p.updateDevice(p.browsing);refresh();});
      photo.update(d.name,d.photo);
-     if(photo.image.isValid())shapes.push_back([this](Graphics&g){style.parts.cached(g,F(721,70,170,134),"photoGlow",[](Graphics&gg,F r){halo(gg,r.reduced(31,13),chromeColour(0x720416));});g.setOpacity(1);g.drawImageWithin(photo.image,724,84,165,108,RectanglePlacement::centred);});
+     if(photo.image.isValid())shapes.push_back([this](Graphics&g){style.parts.cached(g,F(721,70,170,134),"photoGlow",[](Graphics&gg,F r){halo(gg,r.reduced(31,13),chromeColour(ccd::chrome::tone(0x720416,0x147688,0x874315)));});g.setOpacity(1);g.drawImageWithin(photo.image,724,84,165,108,RectanglePlacement::centred);});
      else{
        area({724,84,165,108},bg);
        shapes.push_back([](Graphics&g){
@@ -427,13 +457,15 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
        int n=map?i:page*16+i;
        auto r=cell(i).reduced(map?1:4);
        auto& s=p.pads[n];bool full=s.name.isNotEmpty();
-       auto c=muted;
+       auto c=chrome::theme?chromeColour(solar?0xffdda9:0xb4d5e0):muted;
        bool selected=n==note;
        if(!g.clipRegionIntersects(r.expanded(7)))continue;
        if(!map)style.parts.shadow(g,r.toFloat(),6,held==n);
        keyFace(g,r.toFloat(),false,held==n,r.contains(pads->hovered),true);
        if(selected&&map){g.setColour(amber);g.drawRoundedRectangle(r.toFloat(),2,1.3f);}
+       if(solar&&!map&&full){g.setColour(chromeColour(0xe6770c));g.fillRect(r.getX()+5,r.getBottom(),r.getWidth()-10,1);}
        if(full)hitLight(g,r.toFloat(),jlimit(0.f,1.f,lights[n]));
+if(!ccd::chrome::theme){
        if(map){
          label(g,r.reduced(3,0).withWidth(22),String(n),11,c,true);
          label(g,r.withTrimmedLeft(25),s.name,11,ink);
@@ -443,6 +475,21 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
          label(g,r.reduced(10,0),full?s.name:"+",17,ink,true);
          label(g,r.reduced(10,8).removeFromBottom(19),full?category(s.category):tr("Empty"),14,ink);
        }
+}else {
+       if(map){
+         label(g,r.reduced(3,0).withWidth(22),String(n),11,c,true);
+         label(g,r.withTrimmedLeft(25),s.name,11,c);
+       }else{
+         auto mark=chromeColour(solar?0xffb142:0x83f8ff);
+         auto padInk=chromeColour(solar?0xffedd7:0xe6f8ff);
+         int x=r.getX()+11,y=r.getY()+11;
+         if(selected){g.setColour(mark.withAlpha(.18f));g.fillRoundedRectangle(float(x-3),float(y-3),13.f,13.f,3);}
+         box(g,{x,y,7,7},selected?mark:mark.withAlpha(full?.55f:.15f),solar?3.5f:1.f);
+         label(g,r.reduced(10,4).removeFromTop(20),noteName(n)+"   "+String(n),13,c,true,Justification::centredRight);
+         label(g,r.reduced(10,0),full?s.name:"+",17,padInk,true);
+         label(g,r.reduced(10,8).removeFromBottom(19),full?category(s.category):tr("Empty"),14,padInk);
+       }
+}
      }
    };
    pads->down=[this](const MouseEvent&e){
@@ -590,15 +637,15 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
    wave.draw=[this](Graphics&g){
      auto& snd=p.pads[note];auto& v=p.settings.pads[note];
      style.parts.inset(g,F(0,0,1167,183),5);
-     g.setColour(chromeColour(0x26171b));for(int x=8;x<1160;x+=72)g.drawVerticalLine(x,28,173);
+     g.setColour(chromeColour(ccd::chrome::tone(0x26171b,0x133a4a,0x4b2b13)));for(int x=8;x<1160;x+=72)g.drawVerticalLine(x,28,173);
      for(int y=30;y<=150;y+=30)g.drawHorizontalLine(y,8,1160);
      g.setGradientFill(ColourGradient(chromeColour(0x27272b).withAlpha(.38f),0,0,Colours::transparentBlack,87,120,false));g.fillRoundedRectangle(2,2,1163,179,4);
      for(int i=0;i<64;++i){
        auto a=(int)(snd.wave[v.reverse?63-i:i]*64);
-       box(g,{8+18*i,90-a,16,2*a+1},i/64.f<v.start||i/64.f>v.end?edge:chromeColour(0xff304f),1);
+       box(g,{8+18*i,90-a,16,2*a+1},i/64.f<v.start||i/64.f>v.end?edge:chromeColour(ccd::chrome::tone(0xff304f,0x6af6ff,0xff9b14)),1);
      }
-     g.setColour(ink);g.drawVerticalLine(8+int(1152*v.start),10,172);g.drawVerticalLine(8+int(1152*v.end),10,172);
-     label(g,{20,5,1110,25},snd.folder+"   /   "+snd.name,15,ink,true);
+     g.setColour(solar?Colours::white:ink);g.drawVerticalLine(8+int(1152*v.start),10,172);g.drawVerticalLine(8+int(1152*v.end),10,172);
+     label(g,{20,5,1110,25},snd.folder+"   /   "+snd.name,15,solar?Colours::white:ink,true);
    };
    text({36,344,1120,32},s.name.isEmpty()?tr("Empty pad. Drag a sound onto this pad in Kit."):category(s.category)+"    /    "+String(s.seconds,3)+tr(" s    /    Peak ")+String(s.peakDb,2)+tr(" dB    /    ")+s.warning,15,muted);
    control({39,394,112,144},tr("Level"),m.gain,0,2,.001,1);
@@ -642,7 +689,7 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
      auto& strip=pad?p.settings.rack.pad[i]:p.settings.rack.bus[i-128];
      area({x,146,101,575},bg);
      auto tint=pad?hue(p.pads[i].category):mint;
-     area({x+5,151,91,2},pad&&i==note?chromeColour(0xff304f):edge);
+     area({x+5,151,91,2},pad&&i==note?channelMark:edge);
      text({x+5,161,91,22},pad?noteName(i):tr("BUS"),12,pad&&i==note?tint:muted,true,Justification::centred);
      text({x+4,181,93,25},pad?p.pads[i].name:buses[i-128],14,ink,true,Justification::centred);
      control({x+4,214,92,93},tr("Pan"),b.pan,-1,1,.01,0);
