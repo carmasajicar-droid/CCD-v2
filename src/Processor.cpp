@@ -689,6 +689,7 @@ void Processor::processBlock(AudioBuffer<float>& out,MidiBuffer& midi){
  e.clipMidi.clear();
  e.player.render(e.clipMidi,out.getNumSamples(),e.rate.load(),bpm,ppq,playing&&ct.active,barLength,barStart);
  e.nextPPQ=ppq+out.getNumSamples()*bpm/(60.*e.rate.load());e.playing=playing;
+ loopPosition.store(e.player.loopPosition(),std::memory_order_relaxed);
  transportTempo.store(bpm);
  currentStep=playing?int(std::floor(4*std::fmod(ppq+4.*(1+std::floor(std::abs(ppq)/4)),4.)))%16:-1;
  bool fading=e.fade.front().enabled;

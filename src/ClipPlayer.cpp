@@ -41,6 +41,7 @@ struct ClipPlayer::Impl {
         front=middle.exchange(front)&3;
         return true;
     }
+    double position=-1.;
     bool running=false,waiting=false;
     double expected=0,clock=0,anchor=0;
     std::array<int,128> held{};
@@ -52,6 +53,7 @@ struct ClipPlayer::Impl {
 };
 ClipPlayer::ClipPlayer():impl(std::make_unique<Impl>()){}
 ClipPlayer::~ClipPlayer()=default;
+double ClipPlayer::loopPosition() const noexcept{return impl->position;}
 MidiClip processedClip(const MidiClip& clip,const ClipOptions& opts,const RoleConfig& config){
     MidiClip out;
     if(clip.hits.empty()||!std::isfinite(clip.endBeat)||clip.endBeat<=0){
@@ -117,6 +119,7 @@ void ClipPlayer::render(MidiBuffer& midi,int samples,double rate,double bpm,doub
                         bool playing,double hostBarLength,double hostBarStart)noexcept{
     if(samples<=0)return;
     auto& e=*impl;
+    e.position=-1.;
     const bool changed=e.acquire();
     const auto& score=e.slots[e.front];
     if(!playing||score.events.empty()||!std::isfinite(rate)||rate<1000||rate>1000000||
@@ -144,6 +147,7 @@ void ClipPlayer::render(MidiBuffer& midi,int samples,double rate,double bpm,doub
     const double lo=now-.5*step,hi=e.clock-.5*step;
     const double duration=score.duration;
     if(e.waiting&&hi<=0)return;
+    e.position=now-duration*std::floor(now/duration);
     // At a loop seam emit the preceding note-offs before beat zero.
     double cycle=std::floor(lo/duration)-1;
     if(e.waiting)cycle=std::max(0.,cycle);

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(CCDv2 VERSION 2.0.7 LANGUAGES C CXX)
+project(CCDv2 VERSION 2.0.8 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 if(MSVC)
  add_compile_options(/utf-8 /bigobj /MP)

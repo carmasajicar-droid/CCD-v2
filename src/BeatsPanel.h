@@ -76,28 +76,37 @@
    beatAudition=beatNote;p.hit(beatNote,velocity);auditionEnd=Time::getMillisecondCounter()+120;
  }
  void paintBeats(Graphics& g){
-   const int cursor=p.currentStep.load();
+   const bool imported=gridMidi();
+   if(imported&&gridSerial!=p.clipRevision)return;
+   int cursor=gridCursor();
+   if(imported)cursor=cursor>=0&&cursor/16==gridBlock?cursor%16:-1;
    label(g,{8,0,193,35},tr("ПЭД     /     MIDI"),13,muted,true);
    for(int k=0;k<16;k++){
      int x=218+60*k;if(cursor==k)box(g,{x,1,57,351},amber.withAlpha(.11f),3);
-     label(g,{x,0,56,35},String(k+1),15,cursor==k?amber:(k%4==0?ink:muted),true,Justification::centred);
+     label(g,{x,0,56,35},String((imported?16*gridBlock:0)+k+1),15,cursor==k?amber:(k%4==0?ink:muted),true,Justification::centred);
    }
    if(beatNotes.empty())label(g,{0,111,1188,85},tr("Загрузи набор, чтобы добавить ритм"),19,muted,true,Justification::centred);
    for(int row=0;row<8;row++){
      int ix=beatPage*8+row;if(ix>=(int)beatNotes.size())break;
-     int n=beatNotes[ix],y=35+40*row;auto& sample=p.pads[n];
-     auto lane=currentLane(n);bool mute=lane["mute"];
+     int n=beatNotes[ix],y=35+40*row;int pad=gridPad(n);int role=imported?clipRole(n):n;
+     auto& sample=p.pads[beatOccupied(pad)?pad:n];
+     auto lane=imported?var():currentLane(n);bool mute=imported?(role>=0&&p.clipOptions.mute[role]):(bool)lane["mute"];
      auto tint=hue(sample.category);
      box(g,{2,y+2,170,34},beatNote==n?face:bg,3);
      box(g,{2,y+4,3,30},tint,1);
      label(g,{11,y+2,30,34},String(n),14,muted,true);
-     label(g,{43,y+2,125,34},sample.name,15,n==beatNote?amber:ink,true);
+     label(g,{43,y+2,125,34},beatOccupied(pad)?sample.name:tr("Без звука"),15,n==beatNote?amber:ink,true);
      box(g,{177,y+2,32,34},mute?amber:face,3);
      label(g,{177,y+2,32,34},"M",14,mute?bg:muted,true,Justification::centred);
      for(int k=0;k<16;k++){
        int x=218+60*k;
        int v=roundToInt(stepValue(lane,"velocity",k,0)),rat=roundToInt(stepValue(lane,"ratchet",k,1));
        float chance=stepValue(lane,"probability",k,1);
+       const auto& ids=cellHits[n*16+k];
+       if(imported&&!ids.empty()){
+         int i=(n==beatNote&&k==beatColumn&&gridEvent>=0)?gridEvent:ids.front();
+         v=p.currentClip()->hits[i].velocity;rat=int(ids.size());
+       }
        R cell{x,y+2,56,34};
        auto colour=v>0?tint.withMultipliedBrightness(.37f+.62f*v/127.f):((k/4)%2?face:edge);
        auto fill=mute?colour.darker(.5f):colour;
@@ -107,6 +116,13 @@
          label(g,rat>1?cell.withTrimmedLeft(6):cell,String(v),14,textColour,true,rat>1?Justification::centredLeft:Justification::centred);
          if(rat>1)label(g,cell.withTrimmedRight(5),tr("×")+String(rat),12,textColour,true,Justification::centredRight);
          if(chance<.999f){box(g,{x+4,y+29,48,3},bg.withAlpha(.5f),1);box(g,{x+4,y+29,roundToInt(48*jlimit(0.f,1.f,chance)),3},ink,1);}
+       }
+       if(imported&&v>0){
+         for(int j=0;j<jmin(16,int(ids.size()));++j){
+           auto& hit=p.currentClip()->hits[ids[j]];
+           int dx=jlimit(0,51,int((hit.beat*4.-gridBlock*16-k)*52));
+           box(g,{x+2+dx,y+29,jlimit(2,52-dx,roundToInt(jmin(1.,hit.length*4.)*52)),3},ink.withAlpha(.82f),1);
+         }
        }
        if((n==beatNote&&k==beatColumn)||k==cursor){
          g.setColour(n==beatNote&&k==beatColumn?ink:amber);g.drawRoundedRectangle(cell.toFloat().reduced(1),4,2);
@@ -140,6 +156,8 @@
  void beatsPage(){
    auto& pr=p.presets();
    area({12,76,1216,77});area({12,162,1216,401});area({12,572,1216,166});
+   bool imported=gridMidi();
+   if(imported){prepareGrid(*p.currentClip());gridTools(*p.currentClip());}else{
    btn({25,94,105,42},pr.demo?tr("Стоп"):tr("Играть"),[this]{p.presets().toggleDemo();refresh();},pr.demo);
    btn({137,94,96,42},tr("Синхр. FL"),[this]{auto& m=p.presets();m.setFollow(!m.followHost);refresh();},pr.followHost);
    auto& bpm=make<Slider>({242,99,81,33});
@@ -170,26 +188,39 @@
      }
    };
    btn({1092,96,123,38},tr("Экспорт MIDI"),[this]{beatExport();});
-   StringArray keys,cats{tr("Все категории")};beatNotes.clear();
+   StringArray keys;beatNotes.clear();
    for(int i=0;i<128;++i)if(beatOccupied(i))keys.addIfNotAlreadyThere(p.pads[i].category);
    if(!keys.contains(beatFilter))beatFilter.clear();
-   for(auto& k:keys)cats.add(category(k));
    for(int i=0;i<128;++i)if(beatOccupied(i)&&(beatFilter.isEmpty()||beatFilter==p.pads[i].category))beatNotes.push_back(i);
+   }
    int pages=jmax(1,((int)beatNotes.size()+7)/8);beatPage=jlimit(0,pages-1,beatPage);
    if(!beatNotes.empty()){
      auto begin=beatNotes.begin()+beatPage*8;
      auto end=beatNotes.begin()+jmin((int)beatNotes.size(),beatPage*8+8);
      if(std::find(begin,end,beatNote)==end)beatNote=*begin;
    }
+   if(!imported){
+   StringArray keys,cats{tr("Все категории")};
+   for(int i=0;i<128;++i)if(beatOccupied(i))keys.addIfNotAlreadyThere(p.pads[i].category);
+   for(auto& k:keys)cats.add(category(k));
    combo({25,171,210,29},cats,keys.indexOf(beatFilter)+1,[this,keys](int i){beatFilter=i?keys[i-1]:String();beatPage=0;refresh();});
    text({254,170,130,31},tr("Дорожки   /   ")+String((int)beatNotes.size()),14,muted,true);
-   btn({388,171,164,29},tr("MIDI-клипы"),[this]{enterClips();},true);
-   text({565,170,399,31},tr("Перетащите .mid или .midi в окно"),15,muted);
+   btn({388,171,147,29},tr("Открыть MIDI…"),[this]{openMidiFile();},true);
+   btn({542,171,176,29},tr("Библиотека / Запись"),[this]{clipScreen=extrasOpen=true;refresh();});
+   if(p.clips.empty())text({730,170,239,31},tr("Перетащите MIDI в сетку"),14,mint);
+   else gridSources({726,171,236,29});
+   }
    btn({975,171,61,29},tr("‹"),[this]{--beatPage;refresh();}).setEnabled(beatPage>0);
    text({1038,170,109,31},String(beatPage+1)+"  /  "+String(pages),15,ink,true,Justification::centred);
    btn({1153,171,61,29},tr("›"),[this]{++beatPage;refresh();}).setEnabled(beatPage+1<pages);
    beatGrid=&make<Surface>({24,203,1194,357});
    beatGrid->draw=[this](Graphics&g){paintBeats(g);};
+   if(imported){
+     beatGrid->setTitle(tr("Шаги MIDI"));
+     beatGrid->down=[this](const MouseEvent&e){gridDown(e);};
+     beatGrid->up=[this](const MouseEvent&e){gridUp(e);};
+     gridInspector(*p.currentClip());
+   }else{
    beatGrid->down=[this](const MouseEvent&e){beatClick(e);};
    beatGrid->move=[this](const MouseEvent&e){
       if(dragStart<=0||std::abs(e.getDistanceFromDragStartY())<3)return;
@@ -215,6 +246,7 @@
    btn({912,591,143,36},tr("Отменить"),[this]{p.presets().undo();refresh();});
    btn({1060,591,143,36},tr("Повторить"),[this]{p.presets().redo();refresh();});
    btn({912,634,291,36},tr("Очистить дорожку"),[this]{writeStep("clear",0);}).setEnabled(!beatNotes.empty());
+   }
    btn({912,677,291,39},tr("Сохранить рисунок…"),[this]{
      if(loadedDraft!=p.presets().activeId+"!"){
        loadedDraft=p.presets().activeId+"!";saveName.clear();saveTags.clear();saveDescription.clear();saveFolder.clear();saveAuthor.clear();

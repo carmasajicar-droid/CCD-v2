@@ -31,6 +31,7 @@ public:
  void updateClip();
  int editClipHit(int index,const ClipHit* value);
  WetAutomation wetAutomation;
+ std::atomic<double> loopPosition{-1.};
  std::atomic<double> transportTempo{108.};
  Processor();
  Presets& presets(){return *bankManager;}

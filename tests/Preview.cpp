@@ -220,7 +220,19 @@ int check207(File folder){
  if(!valid())return 93;
  drain();
  auto click=[&](int x,int y){auto* b=dynamic_cast<TextButton*>(window->getComponentAt(x,y));if(!b||!b->onClick)return false;b->onClick();drain();return true;};
- if(!click(784,106))return 94;
+ // A drop must land directly on the same step grid, without an extra navigation click.
+ auto grid=[&]{return dynamic_cast<ccd::ui::Surface*>(window->getComponentAt(400,265));};
+ if(!grid()||grid()->getTitle()!=String::fromUTF8("Шаги MIDI"))return 94;
+ auto step=[&](int column){
+    auto* g=grid();if(!g)return false;
+    Point<float> at{float(232+60*column),48.f};auto now=Time::getCurrentTime();
+    auto e=MouseEvent(Desktop::getInstance().getMainMouseSource(),at,ModifierKeys(ModifierKeys::leftButtonModifier),0,0,0,0,0,g,g,now,at,now,1,false);
+    g->mouseDown(e);g->mouseUp(e);drain();return true;
+ };
+ if(!step(7)||p.currentClip()->hits.size()!=4||p.currentClip()->hits.back().beat!=1.75)return 113;
+ if(!step(7)||!valid())return 114;
+ if(!click(744,112)||!click(72,106)||!grid()||!p.clipActive||!valid())return 115;
+ std::cout<<"Drop to main step grid, add/remove and map roundtrip OK"<<std::endl;
  {FileOutputStream stream(folder.getChildFile("CCD-10.png"));PNGImageFormat().writeImageToStream(window->createComponentSnapshot(window->getLocalBounds()),stream);}
  if(!click(1171,37)||!p.clipPlay||!click(1171,37)||p.clipPlay)return 95;
  window.reset();
@@ -335,6 +347,40 @@ int wmain(int argc,wchar_t**argv){
      FileOutputStream s(folder.getChildFile(name+".png"));s.setPosition(0);s.truncate();
      PNGImageFormat().writeImageToStream(window->createComponentSnapshot(window->getLocalBounds()),s);
    };
+   snap("CCD-11");
+   auto* later=dynamic_cast<TextButton*>(window->getComponentAt(640,181));
+   if(!later||!later->isEnabled())return 117;
+   later->onClick();drain();
+   auto* surface=dynamic_cast<ccd::ui::Surface*>(window->getComponentAt(400,265));
+   if(!surface)return 118;
+   auto prior=q.currentClip()->hits;
+   Point<float> at{232+60*13,48};auto now=Time::getCurrentTime();
+   auto event=MouseEvent(Desktop::getInstance().getMainMouseSource(),at,ModifierKeys(ModifierKeys::leftButtonModifier),0,0,0,0,0,surface,surface,now,at,now,1,false);
+   surface->mouseDown(event);surface->mouseUp(event);drain();
+   auto& hits=q.currentClip()->hits;
+   if(hits.size()==prior.size())return 119;
+   auto outside=[](const auto& events){
+     std::vector<std::tuple<double,int,int>> r;
+     for(auto& h:events)if(h.beat<4||h.beat>=8)r.emplace_back(h.beat,h.note,h.velocity);
+     return r;
+   };
+   if(outside(prior)!=outside(hits))return 120;
+   auto comboAt=[&](int x,int y)->ComboBox*{
+     for(auto* c=window->getComponentAt(x,y);c;c=c->getParentComponent())
+       if(auto* box=dynamic_cast<ComboBox*>(c))return box;
+     return nullptr;
+   };
+   auto* selector=comboAt(366,106);
+   if(!selector)return 121;
+   selector->setSelectedItemIndex(0,sendNotificationSync);drain();
+   if(q.clipActive||!q.currentClip())return 122;
+   selector=comboAt(766,185);
+   if(!selector)return 123;
+   selector->setSelectedItemIndex(1,sendNotificationSync);drain();
+   if(!q.clipActive||q.clipIndex!=0||q.currentClip()->hits.size()==prior.size())return 124;
+   std::cout<<"Editing steps 17-32 and switching back to MIDI retained independent patterns"<<std::endl;
+   auto* mapBtn=dynamic_cast<TextButton*>(window->getComponentAt(741,106));
+   if(!mapBtn)return 116;mapBtn->onClick();drain();
    snap("CCD-8");
    auto* extras=dynamic_cast<TextButton*>(window->getComponentAt(1034,105));
    if(!extras)return 64;extras->onClick();drain();snap("CCD-9");

@@ -22,6 +22,14 @@ struct ClipPlayback : ::testing::Test {
         return ons;
     }
 };
+TEST_F(ClipPlayback,GridPositionAcrossPagesAndLoop){
+    clip.endBeat=12;compile();
+    render(128,5.25);EXPECT_DOUBLE_EQ(player.loopPosition(),5.25);
+    render(128,13.);EXPECT_DOUBLE_EQ(player.loopPosition(),1.);
+    render(128,0,false);EXPECT_LT(player.loopPosition(),0);
+    opts.fileTempo=true;compile();
+    render(128,5.25);EXPECT_DOUBLE_EQ(player.loopPosition(),2.625);
+}
 TEST_F(ClipPlayback,BlockSeamAndStops){
     compile();EXPECT_EQ(render(12000,0),std::vector<int>{0});
     EXPECT_EQ(midi.getNumEvents(),2);EXPECT_EQ(midi.getLastEventTime(),6000);

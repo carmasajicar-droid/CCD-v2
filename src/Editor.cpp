@@ -54,7 +54,7 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
  }
  void filesDropped(const StringArray& names,int,int)override{
    for(auto& s:names)if(File(s).hasFileExtension("mid;midi"))p.importMidi(File(s));
-   clipDraft.clear();clipPage=0;tab=8;enterClips();
+   tab=8;openGrid();
  }
  Board(Processor& processor):p(processor){
    setLookAndFeel(&style);setSize(W,H);
@@ -98,7 +98,7 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
    if(seenClips!=p.clipRevision){seenClips=p.clipRevision;refresh();}
    if(rolePreview>=0&&int32(Time::getMillisecondCounter()-roleEnd)>=0)stopRolePreview();
    if(beatAudition>=0&&int32(Time::getMillisecondCounter()-auditionEnd)>=0){p.hit(beatAudition,0);beatAudition=-1;}
-   if(auto now=p.currentStep.load();beatGrid&&beatCursor!=now){beatCursor=now;beatGrid->repaint();}
+   if(auto now=gridCursor();beatGrid&&beatCursor!=now){beatCursor=now;beatGrid->repaint();}
    if(tab==7&&morphSlider&&!morphSlider->isMouseButtonDown())
      morphSlider->setValue(p.presets().mix*100.,dontSendNotification);
    if(tab==3)for(int i=0;i<11;++i)
@@ -183,7 +183,7 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
    if(progress>0&&progress<1)box(g,{12,H-33,(int)((W-24)*progress),2},amber,1);
    label(g,{16,H-31,756,28},p.status,14,muted);
    const auto used=p.cacheUsedBytes.load();
-   const auto summary=tr("Кэш ")+String(used/1048576.,1)+" / "+String(p.budgetMB)+tr(" МиБ   ·   ")+(p.stream?tr("Поток"):tr("ОЗУ"))+"   ·   2.0.7";
+   const auto summary=tr("Кэш ")+String(used/1048576.,1)+" / "+String(p.budgetMB)+tr(" МиБ   ·   ")+(p.stream?tr("Поток"):tr("ОЗУ"))+"   ·   2.0.8";
    label(g,{780,H-31,442,28},summary,14,used>int64(p.budgetMB)*1048576?amber:mint,true,Justification::centredRight);
  }
  void rebuild(){
@@ -200,7 +200,7 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
    transportBtn=&btn({1111,9,119,47},{},[this]{toggleTransport();});
    transportBtn->setTitle(tr("Воспроизведение ритма CCD"));
    updateTransport();
-   if(tab==0)kit();else if(tab==1)edit();else if(tab==2)mixer();else if(tab==5||tab==6)properties();else if(tab==7)presetsPage();else if(tab==8){if(clipScreen&&extrasOpen)clipExtras();else if(clipScreen||p.clipActive)clipPanel();else beatsPage();}else rack();
+   if(tab==0)kit();else if(tab==1)edit();else if(tab==2)mixer();else if(tab==5||tab==6)properties();else if(tab==7)presetsPage();else if(tab==8){if(clipScreen&&extrasOpen)clipExtras();else if(clipScreen)clipPanel();else beatsPage();}else rack();
    repaint();
  }
  void wireRows(){

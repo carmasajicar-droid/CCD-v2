@@ -27,7 +27,7 @@
  void importLibraryClip(File f){
    if(f==File()||!f.existsAsFile()){p.status=tr("Сначала выберите MIDI-файл");return;}
    if(p.previewing)p.stopPreviewMidi();
-   p.importMidi(f);refresh();
+   auto count=p.clips.size();p.importMidi(f);if(p.clips.size()>count)openGrid();else refresh();
  }
  void wireClipExtras(){
    libraryQuery.setFont(font(16));libraryQuery.setIndents(10,6);
@@ -63,13 +63,13 @@
      if(!validProjectClip(i))return;
      if(p.previewing)p.stopPreviewMidi();
      clipDeletePending=false;
-     if(p.clipIndex!=i)p.selectClip(i);
+     if(p.clipIndex!=i||!p.clipActive)p.selectClip(i);
      refresh();
    };
    projectClips.loaded=[this](int i){
      if(!validProjectClip(i))return;
-     if(p.clipIndex!=i)p.selectClip(i);
-     extrasOpen=false;enterClips();
+     if(p.clipIndex!=i||!p.clipActive)p.selectClip(i);
+     if(!p.clipActive&&p.currentClip())p.selectClip(p.clipIndex);openGrid();
    };
  }
  void chooseClipDirectory(){
@@ -103,7 +103,7 @@
    auto* active=p.currentClip();bool selected=active!=nullptr&&!p.previewing;
    bool recording=p.recording();
    area({12,76,1216,64});
-   btn({25,90,142,36},tr("‹  К анализу"),[this]{extrasOpen=false;enterClips();});
+   btn({25,90,142,36},tr("‹  К ритмам"),[this]{openGrid();});
    text({187,87,372,42},tr("Библиотека MIDI"),21,ink,true);
    text({552,87,655,42},tr("Перетащите файл .mid или .midi в окно CCD v2"),15,muted,false,Justification::centredRight);
    area({12,149,470,589});area({491,149,365,589});area({865,149,363,236});area({865,394,363,344});
@@ -143,9 +143,9 @@
      projectClips.list.setVisible(false);
    }else place(projectClips.list,{507,200,333,416});
    text({507,624,333,28},clipDeletePending?tr("Удалить выбранный клип из проекта?"):tr("Исходный файл останется на диске"),14,clipDeletePending?amber:muted);
-   btn({507,668,160,45},clipDeletePending?tr("Отмена"):tr("Анализ"),[this]{
+   btn({507,668,160,45},clipDeletePending?tr("Отмена"):tr("В сетку"),[this]{
      if(clipDeletePending){clipDeletePending=false;refresh();return;}
-     extrasOpen=false;enterClips();
+     if(!p.clipActive&&p.currentClip())p.selectClip(p.clipIndex);openGrid();
    }).setEnabled(selected||clipDeletePending);
    btn({674,668,166,45},clipDeletePending?tr("Подтвердить"):tr("Удалить"),[this]{
      if(clipDeletePending){p.removeClip(p.clipIndex);clipDeletePending=false;}

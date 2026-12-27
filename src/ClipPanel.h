@@ -4,7 +4,7 @@
  std::map<int,int> clipDraft;
  TextEditor clipSearch;
  void wireClips(){
-   clipScreen=p.clipActive;
+   clipScreen=false;
    clipSearch.setFont(font(15));clipSearch.setIndents(8,5);
    clipSearch.setTextToShowWhenEmpty(tr("Поиск по названию звука"),muted);
    clipSearch.onTextChange=[this]{refresh();};
@@ -24,7 +24,7 @@
      [safe=Component::SafePointer<Board>(this)](const FileChooser& fc){
        auto file=fc.getResult();if(!safe||!file.existsAsFile())return;
        safe->p.importMidi(file);safe->clipDraft.clear();safe->clipPage=0;safe->problemNotes=false;
-       safe->enterClips();
+       safe->openGrid();
      });
  }
  bool clipUsesRoles()const{return p.roles.enabled&&!p.keyboard;}
@@ -141,7 +141,7 @@
    btn({892,89,321,36},tr("Библиотека  /  Запись  /  Экспорт"),[this]{extrasOpen=true;refresh();});
    area({12,76,1216,123});
    btn({25,89,101,36},tr("‹   Шаги"),[this]{
-     clipScreen=false;p.clipActive=false;p.clipPlay=false;p.updateClip();refresh();
+     openGrid(false);
    });
    btn({132,89,148,36},tr("Открыть MIDI…"),[this]{openMidiFile();},true);
    auto* c=p.currentClip();
@@ -155,24 +155,18 @@
    }
    if(clipDraftIndex!=p.clipIndex||clipDevice!=p.loaded){
      clipDraftIndex=p.clipIndex;clipDevice=p.loaded;clipPage=0;clipDraft.clear();clipInstrument=-1;
-     editIndex=-1;editRow=0;editStart=0;editSpan=4.;
+     gridClip=-1;
    }
    text({297,90,379,33},c->name,19,ink,true);
-   btn({682,89,201,36},noteEditor?tr("‹   Анализ нот"):tr("Редактор нот"),[this]{
-     noteEditor=!noteEditor;
-     if(noteEditor&&editIndex<0)if(auto* active=p.currentClip()){
-       for(int i=0;i<(int)active->hits.size();++i)if(active->accepts(active->hits[i])){focusHit(i);break;}
-     }
-     refresh();
-   },noteEditor);
+   btn({682,89,201,36},tr("В сетку ритма"),[this]{openGrid();},true);
    StringArray tracks{tr("Все дорожки")};
    for(int i=0;i<(int)c->tracks.size();++i)tracks.add(String(i+1)+"   "+c->tracks[i]);
    combo({25,145,250,35},tracks,c->track+1,[this](int i){
-     if(auto* c=p.currentClip()){c->track=i-1;clipPage=0;clipDraft.clear();clipChanged();}
+     if(auto* c=p.currentClip()){c->track=i-1;gridClip=-1;clipPage=0;clipDraft.clear();clipChanged();}
    });
    StringArray channels{tr("Все каналы")};for(int i=1;i<=16;++i)channels.add(tr("Канал ")+String(i));
    combo({280,145,141,35},channels,c->channel,[this](int i){
-     if(auto* c=p.currentClip()){c->channel=i;clipPage=0;clipDraft.clear();clipChanged();}
+     if(auto* c=p.currentClip()){c->channel=i;gridClip=-1;clipPage=0;clipDraft.clear();clipChanged();}
    });
    combo({426,145,178,35},{tr("Прямой"),"General MIDI","General MIDI 2",tr("Сетка C1"),tr("Своя карта")},p.roles.enabled?p.roles.map+1:0,[this](int i){
      p.roles.enabled=i!=0;if(i)p.roles.map=i-1;clipDraft.clear();changeRoleSettings();clipChanged();
@@ -196,7 +190,7 @@
      text({622,145,590,35},clipUsesRoles()?tr("При смене роли включится «Своя карта»."):tr("Прямой режим. Номер ноты совпадает с номером пэда."),15,muted);
    }
    area({12,210,1216,384});area({12,605,1216,134});
-   if(noteEditor){clipRoll(*c);clipTransport(*c);return;}
+
    std::array<int,128> count{};
    for(const auto& hit:c->hits)if(c->accepts(hit)&&isPositiveAndBelow(hit.note,128))++count[hit.note];
    std::vector<int> notes;int missing=0,used=0;

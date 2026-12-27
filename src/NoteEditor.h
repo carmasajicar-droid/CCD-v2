@@ -1,151 +1,170 @@
-// Board member controls for the unquantised note editor.
-// Mouse edits publish on release. Drawing a preview never rewrites the clip.
- bool noteEditor=false;
- int editIndex=-1,editRow=0;
- double editStart=0,editSpan=4.;
- void focusHit(int index){
-   auto* clip=p.currentClip();
-   if(!clip||!isPositiveAndBelow(index,(int)clip->hits.size())){editIndex=-1;return;}
-   editIndex=index;
-   auto& hit=clip->hits[index];
-   if(hit.beat<editStart||hit.beat>=editStart+editSpan)
-     editStart=std::floor(hit.beat/editSpan)*editSpan;
- }
- void publishHit(int index,const ClipHit* value){
-   int result=p.editClipHit(index,value);
-   if(result>=0)focusHit(value?result:-1);
+// MIDI events and step patterns share the same 8 x 16 surface. A cell
+// indexes original events, never a quantised copy of their positions.
+ int gridClip=-1,gridBlock=0,gridEvent=-1,gridSerial=-1;
+ std::vector<int> gridRows;
+ std::array<std::vector<int>,128*16> cellHits;
+ int heldEvent=-1,heldColumn=0,heldRow=0;
+ void openGrid(bool reset=true){
+   clipScreen=extrasOpen=false;clipDraft.clear();clipPage=0;problemNotes=false;
+   if(reset){gridClip=-1;beatPage=gridBlock=0;gridEvent=-1;}
    refresh();
  }
- void clipRoll(const MidiClip& c){
-   constexpr int lanes=8, width=960, rowHeight=26;
+ void choosePattern(int index){
+   if(p.previewing)p.stopPreviewMidi();
+   if(index<0){p.clipActive=p.clipPlay=false;p.updateClip();}
+   else{
+     if(p.presets().demo)p.presets().toggleDemo();
+     p.selectClip(index);
+   }
+   openGrid();
+ }
+ void gridSources(R r){
+   StringArray names{tr("Шаговый ритм")};
+   for(int i=0;i<int(p.clips.size());++i)names.add(String(i+1)+"   "+p.clips[i].name);
+   combo(r,names,p.clipActive?p.clipIndex+1:0,[this](int i){choosePattern(i-1);});
+ }
+ bool gridMidi()const{return p.clipActive&&p.currentClip()!=nullptr;}
+ int gridCursor()const{
+   if(!gridMidi())return p.currentStep.load();
+   auto t=p.loopPosition.load(std::memory_order_relaxed);
+   if(t<0)return -1;
+   auto& c=*p.currentClip();auto start=p.clipOptions.start;
+   return cellNumber(p.clipOptions.fileTempo?c.beatAt(c.secondsAt(start)+t):start+t);
+ }
+ int gridPad(int n)const{return gridMidi()?clipPad(n):n;}
+ int cellNumber(double beat)const{return int(std::floor(beat*4.));}
+ void focusGrid(int index){
+   auto* c=p.currentClip();
+   if(!c||!isPositiveAndBelow(index,int(c->hits.size()))){gridEvent=-1;return;}
+   auto& h=c->hits[index];gridEvent=index;beatNote=h.note;
+   int step=cellNumber(h.beat);gridBlock=step/16;beatColumn=step%16;
+   auto row=std::find(gridRows.begin(),gridRows.end(),beatNote);
+   if(row!=gridRows.end())beatPage=int(row-gridRows.begin())/8;
+ }
+ void editGrid(int index,const ClipHit* hit){
+   if(!gridMidi()||gridSerial!=p.clipRevision)return;
+   int pos=p.editClipHit(index,hit);
+   if(pos<0)return;
+   if(hit)focusGrid(pos);else gridEvent=-1;
+   refresh();
+ }
+ void prepareGrid(MidiClip& c){
+   gridSerial=p.clipRevision;heldEvent=-1;
+   const bool fresh=gridClip!=p.clipIndex;
+   if(fresh){gridClip=p.clipIndex;gridRows.clear();gridBlock=beatPage=0;gridEvent=-1;}
    std::array<bool,128> used{};
-   int before=-1,after=-1,first=-1;
-   for(int i=0;i<(int)c.hits.size();++i)if(c.accepts(c.hits[i])){
-     used[c.hits[i].note]=true;
+   int first=-1;
+   for(int i=0;i<int(c.hits.size());++i)if(c.accepts(c.hits[i])){
      if(first<0)first=i;
-     if(i<editIndex)before=i;
-     if(i>editIndex&&after<0)after=i;
+     used[c.hits[i].note]=true;
    }
-   if(!isPositiveAndBelow(editIndex,(int)c.hits.size())||!c.accepts(c.hits[editIndex]))
-     editIndex=-1;
-   bool selected=editIndex>=0;
-   ClipHit chosen=selected?c.hits[editIndex]:ClipHit{editStart,.25,36,100,c.channel?c.channel:10,jmax(0,c.track)};
-   if(!selected&&first>=0)chosen.note=c.hits[first].note;
-   used[chosen.note]=true;
-   std::vector<int> rows;
-   for(int n=0;n<128;++n)if(used[n])rows.push_back(n);
-   editRow=jlimit(0,jmax(0,(int)rows.size()-lanes),editRow);
-   if(selected){
-     int current=int(std::find(rows.begin(),rows.end(),chosen.note)-rows.begin());
-     editRow=jlimit(jmax(0,current-lanes+1),current,editRow);
+   if(gridRows.empty()){
+     for(int n=0;n<128;++n)if(used[n])gridRows.push_back(n);
    }
-   const double start=editStart,span=editSpan;
-   const int count=jmin(lanes,(int)rows.size()-editRow);
-   std::vector<int> visible(rows.begin()+editRow,rows.begin()+editRow+count);
-   btn({25,219,38,31},tr("‹"),[this,span]{editStart=jmax(0.,editStart-span);editIndex=-1;refresh();}).setEnabled(start>0);
-   text({66,219,137,31},String(start,2)+" – "+String(start+span,2),15,ink,true,Justification::centred);
-   btn({207,219,38,31},tr("›"),[this,span]{editStart+=span;editIndex=-1;refresh();}).setEnabled(start+span<c.endBeat);
-   btn({253,219,38,31},"+",[this]{editSpan*=.5;focusHit(editIndex);refresh();}).setEnabled(span>.25);
-   btn({295,219,38,31},tr("−"),[this]{editSpan*=2;focusHit(editIndex);refresh();}).setEnabled(span<64);
-   btn({342,219,65,31},tr("Выше"),[this]{editRow-=8;editIndex=-1;refresh();}).setEnabled(editRow>0);
-   btn({411,219,65,31},tr("Ниже"),[this]{editRow+=8;editIndex=-1;refresh();}).setEnabled(editRow+lanes<(int)rows.size());
-   text({490,219,721,31},tr("Щелчок по пустому месту — добавить   /   Тяните ноту или её край   /   ПКМ — удалить"),14,muted);
-   for(int r=0;r<count;++r){
-     int key=visible[r];auto name=roleName(clipRole(key));
-     text({29,257+r*rowHeight,209,rowHeight},String(key)+"   "+(name.isEmpty()?tr("Нота"):name),15,key==chosen.note?amber:muted,true);
+   for(int n=0;n<128;++n)if((used[n]||beatOccupied(clipPad(n)))&&std::find(gridRows.begin(),gridRows.end(),n)==gridRows.end())gridRows.push_back(n);
+   if(gridRows.empty())gridRows.push_back(36);
+   if(fresh&&first>=0)focusGrid(first);
+   gridBlock=jlimit(0,jmax(0,int(std::ceil(c.endBeat/4.))-1),gridBlock);
+   beatNotes=gridRows;
+   for(auto& col:cellHits)col.clear();
+   auto begin=std::lower_bound(c.hits.begin(),c.hits.end(),4.*gridBlock,[](const ClipHit& h,double t){return h.beat<t;});
+   for(auto it=begin;it!=c.hits.end()&&it->beat<4.*(gridBlock+1);++it)
+     if(c.accepts(*it))cellHits[it->note*16+cellNumber(it->beat)%16].push_back(int(it-c.hits.begin()));
+   auto row=std::find(gridRows.begin(),gridRows.end(),beatNote);
+   if(row==gridRows.end()||(row-gridRows.begin())/8!=beatPage)beatNote=gridRows[jlimit(0,int(gridRows.size())-1,beatPage*8)];
+   auto& selected=cellHits[beatNote*16+beatColumn];
+   if(std::find(selected.begin(),selected.end(),gridEvent)==selected.end())gridEvent=selected.empty()?-1:selected.front();
+ }
+ void gridDown(const MouseEvent& e){
+   heldEvent=-1;
+   if(gridSerial!=p.clipRevision||e.y<35)return;
+   int row=(e.y-35)/40,i=beatPage*8+row;
+   if(row>=8||!isPositiveAndBelow(i,int(beatNotes.size())))return;
+   beatNote=beatNotes[i];int role=clipRole(beatNote),pad=clipPad(beatNote);
+   if(e.x<218){
+     if(e.x>=174&&role>=0){p.clipOptions.mute[role]=!p.clipOptions.mute[role];p.updateClip();}
+     else if(beatOccupied(pad)){if(beatAudition>=0)p.hit(beatAudition,0);beatAudition=pad;p.hit(pad,.85f);auditionEnd=Time::getMillisecondCounter()+150;}
+     gridEvent=-1;refresh();return;
    }
-   auto& grid=make<Surface>({252,257,width,rowHeight*lanes});
-   grid.setTitle(tr("Редактор нот MIDI"));
-   struct NoteBox {R rect;int index;};
-   struct PreviewHit {std::vector<NoteBox> boxes;ClipHit draft,initial;int index=-1;bool active=false,trim=false;};
-   auto mouse=std::make_shared<PreviewHit>();
-   auto drawRect=[start,span,visible](const ClipHit& h)->R{
-     auto it=std::find(visible.begin(),visible.end(),h.note);
-     if(it==visible.end()||h.beat>=start+span||h.beat+h.length<=start)return {};
-     auto x=[&](double beat){return roundToInt(jlimit(0.,1.,(beat-start)/span)*960.);};
-     int left=x(h.beat);
-     return {left,2+26*int(it-visible.begin()),jmax(5,x(h.beat+h.length)-left-1),22};
-   };
-   for(int i=0;i<(int)c.hits.size();++i){
-     auto& h=c.hits[i];if(h.beat>=start+span)break;
-     if(c.accepts(h)){auto r=drawRect(h);if(!r.isEmpty())mouse->boxes.push_back({r,i});}
+   beatColumn=jlimit(0,15,(e.x-218)/60);
+   auto& ids=cellHits[beatNote*16+beatColumn];
+   auto iter=std::find(ids.begin(),ids.end(),gridEvent);
+   if(iter==ids.end())gridEvent=ids.empty()?-1:ids.front();
+   auto& c=*p.currentClip();
+   if(e.mods.isRightButtonDown()||e.mods.isShiftDown()){
+     if(iter!=ids.end())gridEvent=ids[(iter-ids.begin()+1)%ids.size()];
+     refresh();return;
    }
-   const int revision=p.clipRevision;
-   grid.draw=[this,mouse,drawRect,revision](Graphics& g){
-     auto* clip=p.currentClip();if(!clip||p.clipRevision!=revision)return;
-     g.fillAll(bg);
-     for(int i=0;i<8;i+=2){g.setColour(panel.brighter(.045f));g.fillRect(0,i*26,960,26);}
-     for(int i=0;i<16;++i){g.setColour(i%4==0?faint:edge);g.drawVerticalLine(i*60,0,208);}
-     for(auto& note:mouse->boxes){
-       if(mouse->active&&mouse->index==note.index)continue;
-       auto& h=clip->hits[note.index];
-       box(g,note.rect,note.index==editIndex?amber:mint.withAlpha(.36f+.64f*h.velocity/127.f),3);
-       if(note.rect.getWidth()>36)label(g,note.rect.reduced(5,0),String(h.velocity),13,bg,true);
-     }
-     if(mouse->active){auto r=drawRect(mouse->draft);if(!r.isEmpty())box(g,r,amber,3);}
-   };
-   grid.down=[this,mouse,visible,start,span,chosen,revision,&grid](const MouseEvent& e){
-     if(p.clipRevision!=revision||!p.currentClip())return;
-     int row=e.y/26;if(!isPositiveAndBelow(row,(int)visible.size()))return;
-     mouse->index=-1;mouse->trim=false;
-     for(auto it=mouse->boxes.rbegin();it!=mouse->boxes.rend();++it)if(it->rect.contains(e.getPosition())){
-       mouse->index=it->index;
-       mouse->trim=it->rect.getWidth()>8&&it->rect.getRight()-e.x<=6;
-       break;
-     }
-     if(e.mods.isPopupMenu()){if(mouse->index>=0)publishHit(mouse->index,nullptr);return;}
-     mouse->draft=chosen;
-     if(mouse->index>=0)mouse->draft=p.currentClip()->hits[mouse->index];
-     else{
-       mouse->draft.beat=start+e.x*span/960.;mouse->draft.note=visible[row];
-       mouse->draft.length=jmin(.25,span/16.);mouse->trim=true;
-     }
-     mouse->initial=mouse->draft;mouse->active=true;grid.repaint();
-   };
-   grid.move=[this,mouse,visible,span,revision,&grid](const MouseEvent& e){
-     if(!mouse->active||p.clipRevision!=revision||!p.currentClip()||e.getDistanceFromDragStart()<2)return;
-     double delta=e.getDistanceFromDragStartX()*span/960.;
-     if(mouse->trim)mouse->draft.length=jmax(1./p.currentClip()->ppq,(mouse->index<0?0.:mouse->initial.length)+delta);
-     else{
-       mouse->draft.beat=jmax(0.,mouse->initial.beat+delta);
-       mouse->draft.note=visible[jlimit(0,(int)visible.size()-1,e.y/26)];
-     }
-     grid.repaint();
-   };
-   grid.up=[this,mouse,revision](const MouseEvent& e){
-     if(!mouse->active||p.clipRevision!=revision)return;
-     mouse->active=false;
-     if(mouse->index>=0&&e.getDistanceFromDragStart()<2){focusHit(mouse->index);refresh();return;}
-     publishHit(mouse->index,&mouse->draft);
-   };
-   auto field=[this,chosen,selected,revision](int x,int width,String title,double current,double lo,double hi,int kind){
-     caption(x,471,width,title);
-     auto& s=make<Slider>({x,497,width,34});s.setTitle(title);
-     s.setSliderStyle(Slider::IncDecButtons);s.setTextBoxStyle(Slider::TextBoxLeft,false,width-60,34);
-     s.setRange(lo,hi,kind==1||kind==2?.000001:1);
-     s.setValue(current,dontSendNotification);s.setEnabled(selected);s.setScrollWheelEnabled(false);
-     s.onValueChange=[this,&s,chosen,kind,revision]()mutable{
-       if(p.clipRevision!=revision||editIndex<0)return;
-       const auto v=s.getValue();
-       if(kind==0)chosen.note=roundToInt(v);
-       if(kind==1)chosen.beat=v;
-       if(kind==2)chosen.length=v;
-       if(kind==3)chosen.velocity=roundToInt(v);
-       publishHit(editIndex,&chosen);
+   if(gridEvent<0){
+     const double time=gridBlock*4.+beatColumn*.25;
+     int track=jmax(0,c.track),channel=c.channel?c.channel:10;
+     for(auto& h:c.hits)if(c.accepts(h)&&h.note==beatNote){track=h.track;channel=h.channel;break;}
+     ClipHit h{time,.125,beatNote,100,channel,track};editGrid(-1,&h);
+     if(!transportRunning()&&beatOccupied(pad)){if(beatAudition>=0)p.hit(beatAudition,0);beatAudition=pad;p.hit(pad,.78f);auditionEnd=Time::getMillisecondCounter()+150;}
+   }else{heldEvent=gridEvent;heldRow=row;heldColumn=beatColumn;}
+ }
+ void gridUp(const MouseEvent& e){
+   int id=heldEvent;heldEvent=-1;
+   if(!gridMidi()||gridSerial!=p.clipRevision||!isPositiveAndBelow(id,int(p.currentClip()->hits.size())))return;
+   if(e.getDistanceFromDragStart()<4){editGrid(id,nullptr);return;}
+   int row=(e.y-35)/40,ix=beatPage*8+row;
+   if(e.x<218||e.x>=1178||e.y<35||row>=8||ix>=int(beatNotes.size()))return;
+   ClipHit h=p.currentClip()->hits[id];
+   int delta=(e.x-218)/60-heldColumn;
+   if(delta||row!=heldRow){h.beat=jmax(0.,h.beat+delta*.25);h.note=beatNotes[ix];}
+   else h.velocity=jlimit(1,127,h.velocity-e.getDistanceFromDragStartY());
+   editGrid(id,&h);
+ }
+ void gridTools(MidiClip& c){
+   btn({25,94,105,42},p.clipPlay?tr("Стоп"):tr("Играть"),[this]{toggleTransport();},p.clipPlay);
+   btn({137,94,108,42},tr("Синхр. FL"),[this]{p.clipFollow=!p.clipFollow;clipChanged();},p.clipFollow);
+   gridSources({254,96,272,38});
+   btn({536,96,131,38},tr("Открыть MIDI…"),[this]{openMidiFile();});
+   btn({676,96,152,38},tr("Карта и цикл"),[this]{enterClips();});
+   btn({837,96,215,38},tr("Библиотека / Запись"),[this]{clipScreen=extrasOpen=true;refresh();});
+   btn({1061,96,154,38},tr("Экспорт MIDI"),[this]{saveClipToMidi();});
+   StringArray tracks{tr("Все дорожки")};for(int i=0;i<c.tracks.size();++i)tracks.add(String(i+1)+"  "+c.tracks[i]);
+   combo({25,171,170,29},tracks,c.track+1,[this](int i){if(auto* c=p.currentClip()){c->track=i-1;clipChanged();openGrid();}});
+   StringArray channels{tr("Все каналы")};for(int i=1;i<=16;++i)channels.add(tr("Канал ")+String(i));
+   combo({202,171,136,29},channels,c.channel,[this](int i){if(auto* c=p.currentClip()){c->channel=i;clipChanged();openGrid();}});
+   int blocks=jmax(1,int(std::ceil(c.endBeat/4.)));
+   btn({353,171,50,29},tr("‹"),[this]{--gridBlock;gridEvent=-1;refresh();}).setEnabled(gridBlock>0);
+   text({406,170,212,31},tr("Шаги ")+String(gridBlock*16+1)+"–"+String(gridBlock*16+16)+"    /    "+String(blocks*16),15,ink,true,Justification::centred);
+   btn({622,171,50,29},tr("›"),[this]{++gridBlock;gridEvent=-1;refresh();}).setEnabled(gridBlock+1<blocks);
+   text({694,171,274,29},tr("Дорожки инструментов"),14,muted,true,Justification::centredRight);
+ }
+ void gridInspector(MidiClip& c){
+   auto& ids=cellHits[beatNote*16+beatColumn];
+   const bool selected=isPositiveAndBelow(gridEvent,int(c.hits.size()));
+   int id=gridEvent;
+   auto h=selected?c.hits[id]:ClipHit{gridBlock*4.+beatColumn*.25,.125,beatNote,100,c.channel?c.channel:10,jmax(c.track,0)};
+   int pad=clipPad(beatNote);
+   text({32,591,312,27},tr("ШАГ  ")+String(gridBlock*16+beatColumn+1)+tr("    /    НОТА  ")+String(beatNote),14,muted,true);
+   text({32,620,300,35},beatOccupied(pad)?p.pads[pad].name:tr("Без звука"),21,beatOccupied(pad)?hue(p.pads[pad].category):amber,true);
+   text({32,662,320,26},selected?tr("Дорожка ")+String(h.track+1)+tr("   /   Канал ")+String(h.channel):tr("Нажмите на пустой шаг"),14,muted);
+   StringArray titles{tr("Сила удара"),tr("Начало, четв."),tr("Длина, четв."),tr("Нота MIDI")};
+   for(int k=0;k<4;++k){
+     int x=335+139*k;
+     text({x,583,136,24},titles[k],14,muted,true,Justification::centred);
+     auto& s=make<Slider>({x,607,136,88});s.setTitle(titles[k]);
+     s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag);s.setTextBoxStyle(Slider::TextBoxBelow,false,122,24);
+     s.setRange(k==0?1:k==2?.000001:0,k==0||k==3?127:1000000,k==0||k==3?1:.000001);
+     if(k==1||k==2){s.setRange(k==1?0:.000001,k==1?jmax(4.,c.endBeat+4.):jmax(4.,h.length+1.),.000001);s.setSkewFactorFromMidPoint(k==1?jlimit(.25,s.getMaximum()-.01,h.beat):jmax(.01,h.length));}
+     s.setValue(k==0?h.velocity:k==1?h.beat:k==2?h.length:h.note,dontSendNotification);
+     s.setEnabled(selected);
+     auto apply=[this,&s,h,k,id]()mutable{
+        if(id!=gridEvent)return;
+        auto v=s.getValue();if(k==0)h.velocity=roundToInt(v);if(k==1)h.beat=v;if(k==2)h.length=v;if(k==3)h.note=roundToInt(v);
+        editGrid(id,&h);
      };
-   };
-   field(25,118,tr("Нота"),chosen.note,0,127,0);
-   field(152,209,tr("Начало, четв."),chosen.beat,0,1000000,1);
-   field(370,209,tr("Длина, четв."),chosen.length,.000001,1000000,2);
-   field(588,128,tr("Сила удара"),chosen.velocity,1,127,3);
-   btn({727,497,52,34},tr("‹"),[this,before]{focusHit(before);refresh();}).setEnabled(before>=0);
-   btn({784,497,52,34},tr("›"),[this,after]{focusHit(after);refresh();}).setEnabled(after>=0);
-   btn({847,497,181,34},tr("+ Добавить ноту"),[this,chosen,start]()mutable{
-     chosen.beat=editIndex<0?start:chosen.beat+chosen.length;
-     publishHit(-1,&chosen);
-   });
-   btn({1035,497,177,34},tr("Удалить ноту"),[this]{publishHit(editIndex,nullptr);}).setEnabled(selected);
-   text({26,545,1152,33},selected?
-     tr("Дорожка ")+String(chosen.track+1)+tr("    /    Канал ")+String(chosen.channel)+tr("    /    Нота ")+String(chosen.note)+tr("   ·   Введите число и нажмите Enter. Исходный файл не изменится."):
-     tr("Выберите ноту для правки. Для новой высоты добавьте ноту и измените её номер."),15,muted);
+     s.onDragEnd=apply;s.onValueChange=[&s,apply]()mutable{if(!s.isMouseButtonDown())apply();};
+   }
+   text({32,701,855,27},tr("Щелчок — поставить или убрать   ·   ПКМ — выбрать удар   ·   Перетащите для перемещения"),14,muted);
+   btn({912,591,143,36},tr("Отменить"),[this]{p.presets().undo();openGrid();});
+   btn({1060,591,143,36},tr("Повторить"),[this]{p.presets().redo();openGrid();});
+   btn({912,634,143,36},tr("+ Ещё удар"),[this,h]()mutable{h.beat+=.0625;editGrid(-1,&h);}).setEnabled(selected);
+   btn({1060,634,143,36},tr("Удар ")+String(int(selected)+int(std::find(ids.begin(),ids.end(),id)-ids.begin()))+" / "+String(int(ids.size())),[this]{
+      auto& v=cellHits[beatNote*16+beatColumn];if(v.empty())return;
+      auto i=std::find(v.begin(),v.end(),gridEvent);gridEvent=v[(i-v.begin()+1)%v.size()];refresh();
+   }).setEnabled(ids.size()>1);
  }

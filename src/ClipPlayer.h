@@ -13,6 +13,7 @@ struct ClipOptions {
 MidiClip processedClip(const MidiClip&,const ClipOptions&,const RoleConfig&);
 class ClipPlayer {
 public:
+    double loopPosition() const noexcept;
     ClipPlayer();
     ~ClipPlayer();
     // Message thread. Source notes are deliberately left in the incoming map.
