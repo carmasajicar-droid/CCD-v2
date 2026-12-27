@@ -1,14 +1,14 @@
 # CCD v2 · Codex Cora Drums 2.0.12
 
-## ⬇️ [**СКАЧАТЬ ТУТ — CCD v2.0.11 для Windows x64**](https://github.com/carmasajicar-droid/CCD-v2/releases/download/v2.0.11/CCD-v2.0.11-Windows-x64.zip)
+## ⬇️ [**СКАЧАТЬ ТУТ — CCD v2.0.12 для Windows x64**](https://github.com/carmasajicar-droid/CCD-v2/releases/download/v2.0.12/CCD-v2.0.12-Windows-x64.zip)
 
-**Готовый ZIP · 5,05 МБ · бесплатно · без компиляции.** Внутри VST3, Standalone, 155 встроенных заводских пресетов, 16 оригинальных сэмплов CCD Starter Kit (CC0), инструкции и лицензии.
+**Готовый ZIP · 36 МБ · бесплатно · без компиляции.** Внутри VST3, Standalone, три сменных скина, 155 встроенных заводских пресетов, 676 WAV в пяти наборах (Starter Kit, TR-909, COLX, KIWI, C-500r), инструкции и лицензии.
 
 1. Распакуйте ZIP полностью и откройте START-HERE.txt.
 2. Запустите CCD v2.exe, либо скопируйте весь пакет CCD v2.vst3 в C:\Program Files\Common Files\VST3 и пересканируйте плагины в DAW.
 3. В CCD выберите **Kit → Folder…** и папку Samples из архива, затем загрузите CCD Starter Kit.
 
-[Страница релиза и SHA256](https://github.com/carmasajicar-droid/CCD-v2/releases/tag/v2.0.11) · [Исходники AGPL-3.0](https://github.com/carmasajicar-droid/CCD-v2/tree/v2.0.11)
+[Страница релиза и SHA256](https://github.com/carmasajicar-droid/CCD-v2/releases/tag/v2.0.12) · [Исходники AGPL-3.0](https://github.com/carmasajicar-droid/CCD-v2/tree/v2.0.12)
 
 
 > **Публичная версия исходников и готовый релиз**. CCD v2 — драм-машина и MIDI-инструмент на C++/JUCE 8.0.6 (VST3 и Standalone). Лицензия исходного кода: AGPL-3.0, см. [LICENSE](LICENSE). Зависимости JUCE и GoogleTest загружаются CMake и сохраняют собственные лицензии.
