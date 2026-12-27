@@ -1,6 +1,7 @@
 #pragma once
 #include "MidiClip.h"
 #include "Roles.h"
+#include <cmath>
 #include <memory>
 
 namespace ccd {
@@ -9,6 +10,16 @@ struct ClipOptions {
     bool fileTempo=false,barSync=false;
     std::array<bool,128> mute{},solo{};
     std::array<int,128> transpose{};
+    double editSnap=0; // Independent from playback quantisation. Only explicit moves use it.
+    double snapBeat(double beat) const {
+        return editSnap>0?std::round(beat/editSnap)*editSnap:beat;
+    }
+    double loopEnd(const MidiClip& c) const {
+        return end>start&&end<=1000000.?end:c.endBeat;
+    }
+    double loopStart(const MidiClip& c) const {
+        return start>=0&&start<loopEnd(c)?start:0.;
+    }
 };
 MidiClip processedClip(const MidiClip&,const ClipOptions&,const RoleConfig&);
 class ClipPlayer {

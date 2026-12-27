@@ -11,14 +11,14 @@ namespace {
 constexpr int maxHits=200000, maxEvents=1000000, maxChanges=32768;
 constexpr double maxBeat=1000000;
 constexpr size_t maxBytes=8*1024*1024;
-void check(bool valid,const char* why="Повреждён MIDI-файл"){
+void check(bool valid,const char* why="Invalid MIDI file"){
     if(!valid)throw why;
 }
 struct Reader {
     const uint8_t* bytes;
     size_t left;
     Reader take(size_t n){
-        check(n<=left,"Оборванный блок MIDI");
+        check(n<=left,"Truncated MIDI chunk");
         Reader part{bytes,n}; bytes+=n;left-=n;return part;
     }
     int byte(){return *take(1).bytes;}
@@ -34,7 +34,7 @@ struct Reader {
             int b=byte();value=(value<<7)|(b&127);
             if(b<128)return value;
         }
-        throw "Слишком длинное число MIDI";
+        throw "Invalid MIDI variable-length value";
     }
 };
 template<class T,class F>
@@ -62,11 +62,11 @@ struct Parser {
         const int base=(int)clip.hits.size();
         bool ended=false;
         while(r.left){
-            check(++eventCount<=maxEvents,"Слишком много MIDI-событий");
+            check(++eventCount<=maxEvents,"Too many MIDI events");
             tick+=r.vlq();
             int status=r.byte();
             if(status<128){
-                check(running!=0,"Пропущен статус MIDI");
+                check(running!=0,"Missing MIDI status byte");
                 --r.bytes;++r.left;status=running;
             }
             running=status<240?status:0;
@@ -82,27 +82,27 @@ struct Parser {
                         clip.tracks[track]=String::fromUTF8(p,(int)body.left).trim();
                 }
                 if(type==0x51||type==0x58)
-                    check(++changes<=maxChanges,"Слишком много смен темпа или размера");
+                    check(++changes<=maxChanges,"Too many tempo or time signature changes");
                 if(type==0x51){
                     check(body.left==3);
                     int us=(int)body.integer(3);
-                    check(us>0,"Неверный темп MIDI");tempo[tick]=us;
+                    check(us>0,"Invalid MIDI tempo");tempo[tick]=us;
                 }
                 if(type==0x58){
                     check(body.left==4);
                     int n=body.byte(),d=body.byte();
-                    check(n>0&&d<=10,"Неверный размер MIDI");
+                    check(n>0&&d<=10,"Invalid MIDI time signature");
                     meter[tick]={0,n,1<<d};
                 }
                 continue;
             }
             if(status==0xf0||status==0xf7){r.take(r.vlq());continue;}
-            check(status<240,"Неизвестный статус MIDI");
+            check(status<240,"Unknown MIDI status byte");
             int op=status>>4,ch=status&15;
             int a=r.data(),b=op==12||op==13?0:r.data();
             int key=128*ch+a;
             if(op==9&&b){
-                check(clip.hits.size()<maxHits,"Слишком много нот MIDI");
+                check(clip.hits.size()<maxHits,"Too many MIDI notes");
                 clip.hits.push_back({double(tick),0,a,b,ch+1,track});
                 next.push_back(0);
                 int id=(int)next.size();
@@ -116,7 +116,7 @@ struct Parser {
                 first[key]=next[id];
             }
         }
-        check(ended,"Не найден конец дорожки MIDI");
+        check(ended,"Missing End of Track event");
         for(size_t i=base;i<clip.hits.size();i++){
             auto& h=clip.hits[i];
             if(h.length==0)h.length=std::max(1.,double(tick)-h.beat);
@@ -144,7 +144,7 @@ struct Parser {
             h.beat=position(h.beat);h.length=end-h.beat;
             clip.endBeat=std::max(clip.endBeat,end);
         }
-        check(clip.endBeat>0&&clip.endBeat<=maxBeat,"Слишком длинный MIDI-файл");
+        check(clip.endBeat>0&&clip.endBeat<=maxBeat,"MIDI file is too long");
         std::stable_sort(clip.hits.begin(),clip.hits.end(),[](auto& a,auto& b){return a.beat<b.beat;});
     }
     void select(){
@@ -175,24 +175,24 @@ struct Parser {
         }
     }
     void parse(Reader file){
-        check(file.integer(4)==0x4d546864,"Отсутствует заголовок MThd");
+        check(file.integer(4)==0x4d546864,"Missing MThd header");
         auto header=file.take(file.integer(4));
         int type=header.integer(2),n=header.integer(2),division=header.integer(2);
-        check(type==0||type==1,"Поддерживаются MIDI типов 0 и 1");
-        check(n>0&&n<=512&&(type||n==1),"Неверное количество дорожек");
+        check(type==0||type==1,"Only Type 0 and Type 1 MIDI files are supported");
+        check(n>0&&n<=512&&(type||n==1),"Invalid track count");
         if(division&0x8000){
             int fps=256-(division>>8),ticks=division&255;
-            check((fps==24||fps==25||fps==29||fps==30)&&ticks,"Неверная сетка SMPTE");
+            check((fps==24||fps==25||fps==29||fps==30)&&ticks,"Invalid SMPTE time division");
             fpsTicks=(fps==29?30000./1001:fps)*ticks;
         }else{
-            check(division>0,"Неверное разрешение PPQ");clip.ppq=division;
+            check(division>0,"Invalid PPQ resolution");clip.ppq=division;
         }
         clip.tracks.resize(n);
         for(int i=0;i<n;){
             auto typeId=file.integer(4);auto chunk=file.take(file.integer(4));
             if(typeId==0x4d54726b)readTrack(chunk,i++);
         }
-        check(!clip.hits.empty(),"В файле нет нот");
+        check(!clip.hits.empty(),"No MIDI notes found");
         timing();select();
     }
 };
@@ -220,6 +220,11 @@ int MidiClip::editHit(int index,const ClipHit* value){
     if(index< -1||index>=(int)hits.size()||(index==-1&&(!value||hits.size()>=maxHits)))return -1;
     if(value&&!validHit(*value,(int)tracks.size()))return -1;
     ClipHit h=value?*value:ClipHit{};
+    if(index>=0&&value&&hits[index]==h)return index;
+    if(sourceEnd<=0)sourceEnd=endBeat;
+    Change change;
+    change.before=index;
+    if(index>=0)change.oldHit=hits[index];
     const bool sameTime=index>=0&&value&&hits[index].beat==h.beat;
     if(sameTime)hits[index]=h;
     else{
@@ -229,7 +234,33 @@ int MidiClip::editHit(int index,const ClipHit* value){
             index=(int)(at-hits.begin());hits.insert(at,h);
         }else index=0;
     }
-    if(value)endBeat=std::max(endBeat,h.beat+h.length);
+    if(value){change.newHit=h;change.after=index;}
+    history.resize(cursor);
+    if(history.size()==128)history.erase(history.begin());
+    history.push_back(change);
+    cursor=history.size();
+    encodeHits();
+    return index;
+}
+int MidiClip::replaySize(bool redo) const {
+    if(!canReplay(redo))return -1;
+    const auto& c=history[redo?cursor:cursor-1];
+    return int(hits.size())+(redo?1:-1)*(int(c.after>=0)-int(c.before>=0));
+}
+int MidiClip::replayHit(bool redo){
+    if(!canReplay(redo))return -1;
+    const auto& c=history[redo?cursor:cursor-1];
+    int remove=redo?c.before:c.after,insert=redo?c.after:c.before;
+    if(remove>=0)hits.erase(hits.begin()+remove);
+    if(insert>=0)hits.insert(hits.begin()+insert,redo?c.newHit:c.oldHit);
+    if(redo)++cursor;else --cursor;
+    encodeHits();
+    return insert<0?int(hits.size()):insert;
+}
+void MidiClip::encodeHits(){
+    // Preserve imported trailing rests. Transient extensions must be reversible.
+    endBeat=sourceEnd;
+    for(auto& hit:hits)endBeat=std::max(endBeat,hit.beat+hit.length);
     // Store exact doubles, including off-grid timings converted from SMPTE.
     // A type-0 export would merge tracks, lose filtered notes and round times.
     juce::MemoryOutputStream out;
@@ -240,7 +271,6 @@ int MidiClip::editHit(int index,const ClipHit* value){
         out.writeByte((char)hit.channel);out.writeShort((short)hit.track);
     }
     noteEdits=out.getMemoryBlock().toBase64Encoding();
-    return index;
 }
 bool MidiClip::restoreHits(const String& encoded){
     MemoryBlock data;
@@ -261,11 +291,15 @@ bool MidiClip::restoreHits(const String& encoded){
         if(!validHit(h,(int)tracks.size())||h.beat<previous||h.beat+h.length>end+1.e-8)return false;
         previous=h.beat;
     }
+    // The original SMF has already supplied the floor, including for v2.0.7/8
+    // overlays whose saved end may still contain an obsolete extension.
+    if(sourceEnd<=0)sourceEnd=endBeat;
+    history.clear();cursor=0;
     hits.swap(notes);endBeat=end;noteEdits=encoded;return true;
 }
 Result parseClip(const MemoryBlock& bytes,MidiClip& dest){
     try{
-        check(bytes.getSize()<=maxBytes,"Файл MIDI больше 8 МБ");
+        check(bytes.getSize()<=maxBytes,"MIDI file exceeds 8 MB");
         Parser p;p.parse({(const uint8_t*)bytes.getData(),bytes.getSize()});
         p.clip.name=dest.name;dest=std::move(p.clip);return Result::ok();
     }catch(const char* msg){return Result::fail(String::fromUTF8(msg));}
@@ -273,9 +307,9 @@ Result parseClip(const MemoryBlock& bytes,MidiClip& dest){
 Result writeClip(const MidiClip& clip,MemoryBlock& dest,const std::array<int,128>& remap){
     try{
         check(clip.ppq>0&&clip.ppq<=32767&&clip.hits.size()<=maxHits
-              &&clip.tempos.size()+clip.meters.size()<=maxChanges+2,"Слишком большой клип");
+              &&clip.tempos.size()+clip.meters.size()<=maxChanges+2,"Clip is too large");
         const auto ticks=[&](double beat){
-            check(std::isfinite(beat)&&beat>=0&&beat<=maxBeat,"Недопустимая позиция MIDI");
+            check(std::isfinite(beat)&&beat>=0&&beat<=maxBeat,"Invalid MIDI position");
             return (int64_t)std::llround(beat*clip.ppq);
         };
         struct Event {int64_t time;int order;std::array<int,7> bytes;int count;};
@@ -300,7 +334,7 @@ Result writeClip(const MidiClip& clip,MemoryBlock& dest,const std::array<int,128
             events.push_back({on,2,{143+h.channel,n,h.velocity},3});
             events.push_back({off,1,{127+h.channel,n,0},3});
         }
-        check(events.size()>initial,"Нет назначенных нот для экспорта");
+        check(events.size()>initial,"No mapped notes to export");
         std::stable_sort(events.begin(),events.end(),[](auto& a,auto& b){
             return a.time!=b.time?a.time<b.time:a.order<b.order;
         });

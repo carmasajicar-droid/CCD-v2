@@ -7,6 +7,7 @@ std::array<int,128> identityNotes(){
 var writeOptions(const ClipOptions& x){
  auto v=obj();put(v,"start",x.start);put(v,"end",x.end);put(v,"grid",x.quantize);put(v,"human",x.humanize);
  put(v,"fileTempo",x.fileTempo);put(v,"bar",x.barSync);
+ put(v,"editSnap",x.editSnap);
  Array<var> values;
  for(int i=0;i<128;i++)if(x.mute[i]||x.solo[i]||x.transpose[i]){
    auto item=obj();put(item,"role",i);put(item,"mute",x.mute[i]);put(item,"solo",x.solo[i]);put(item,"shift",x.transpose[i]);values.add(item);
@@ -18,6 +19,8 @@ ClipOptions readOptions(const var& v){
  x.start=jmax(0.,(double)v["start"]);x.end=jmax(0.,(double)v["end"]);
  x.quantize=jlimit(0.,1.,(double)v["grid"]);x.humanize=jlimit(0.,.1,(double)v["human"]);
  x.fileTempo=v["fileTempo"];x.barSync=v["bar"];
+ const double snap=v["editSnap"];
+ for(double step:{.5,.25,1./6,.125,.0625})if(std::abs(snap-step)<1.e-8)x.editSnap=step;
  if(auto* edits=v["edits"].getArray())for(auto& it:*edits){
    int r=it["role"];if(!isPositiveAndBelow(r,128))continue;
    x.mute[r]=it["mute"];x.solo[r]=it["solo"];x.transpose[r]=jlimit(-24,24,(int)it["shift"]);
@@ -46,21 +49,25 @@ void Processor::setClipFolder(File dir){
 void Processor::previewMidi(File file){
  MidiClip preview;MemoryBlock bytes;
  if(file.getSize()>8388608||!file.loadFileAsData(bytes)||parseClip(bytes,preview).failed()){
-   stopPreviewMidi();status=ru("Не удалось прочитать MIDI");return;
+   stopPreviewMidi();status=ru("Could not read MIDI file");return;
  }
  previewing=true;auto config=roles;config.enabled&=!keyboard;
  impl->player.compile(preview,{},config);
  impl->clipTransport.send({true,true,false,preview.bpmAt(0),{}});
- status=ru("Прослушивание · ")+file.getFileName();
+ status=ru("Preview · ")+file.getFileName();
 }
 void Processor::stopPreviewMidi(){
  if(!previewing)return;
- previewing=false;syncClip();status=ru("Прослушивание остановлено");
+ previewing=false;syncClip();status=ru("Preview stopped");
 }
 void Processor::armCapture(int bars){
- impl->capture.arm(bars);status=ru("Запись со следующего такта FL Studio");++clipRevision;
+ impl->localTempo=jlimit(40.,220.,(double)presets().pattern.getProperty("bpm",108.));
+ impl->capture.arm(bars);
+ status=localCapture()?ru("Recording MIDI · up to ")+String(bars)+(bars==1?" bar":" bars"):ru("Recording starts at the next bar in FL Studio");
+ ++clipRevision;
 }
-void Processor::cancelCapture(){impl->capture.cancel();status=ru("Запись отменена");++clipRevision;}
+void Processor::stopCapture(){impl->capture.stop();}
+void Processor::cancelCapture(){impl->capture.cancel();status=ru("Recording cancelled");++clipRevision;}
 bool Processor::recording()const{return impl->capture.active();}
 void Processor::pollClips(){
  auto& e=*impl;
@@ -79,7 +86,7 @@ void Processor::pollClips(){
 void Processor::appendClip(MidiClip clip,const MemoryBlock& raw,String relative,bool detect){
  size_t total=raw.getSize();for(auto& e:clipRecords)total+=e.encoded.getIntValue();
  for(auto& c:clips)total+=c.noteEdits.getIntValue();
- if(total>16*1024*1024||clips.size()>=128){status=ru("Предел проекта — 128 клипов или 16 МБ MIDI");return;}
+ if(total>16*1024*1024||clips.size()>=128){status=ru("Project limit reached (128 clips or 16 MB of MIDI)");return;}
  stopPreviewMidi();
  if(detect&&roles.map!=3&&!clip.pitched){
    std::array<int,128> counts{};for(auto& h:clip.hits)if(clip.accepts(h))++counts[h.note];
@@ -87,28 +94,41 @@ void Processor::appendClip(MidiClip clip,const MemoryBlock& raw,String relative,
  }
  ClipRecord record;record.relative=relative;record.encoded=raw.toBase64Encoding();record.map=roles.map;
  clipRecords.push_back(std::move(record));clips.push_back(std::move(clip));clipIndex=(int)clips.size()-1;
- clipOptions={};clipPlay=false;clipFollow=true;clipActive=true;
+ clipOptions={};clipPlay=false;clipFollow=!localCapture();clipActive=true;
  if(presets().demo)presets().toggleDemo();
  roleTable=buildRoles(roles,pads);updateClip();
- status=currentClip()->pitched?ru("Возможно, это мелодия. Выберите звук для клавиш."):ru("Загружен MIDI · ")+currentClip()->name;
+ status=currentClip()->pitched?ru("Possible melodic part. Choose a keyboard sound."):ru("MIDI loaded · ")+currentClip()->name;
  ++revision;++clipRevision;
 }
-int Processor::editClipHit(int index,const ClipHit* value){
- auto* c=currentClip();if(!c)return -1;
- size_t total=16+21*(c->hits.size()+(index<0?1:0));
+bool Processor::clipEditFits(int count){
+ auto* c=currentClip();if(!c||count<0)return false;
+ size_t total=16+21*size_t(count);
  for(auto& rec:clipRecords)total+=rec.encoded.getIntValue();
  for(auto& other:clips)if(&other!=c)total+=other.noteEdits.getIntValue();
  if(total>16*1024*1024){
-   status=ru("Предел проекта — 16 МБ MIDI вместе с правками");return -1;
+   status=ru("Project MIDI exceeds 16 MB including edits");return false;
  }
+ return true;
+}
+int Processor::editClipHit(int index,const ClipHit* value){
+ auto* c=currentClip();if(!c||!clipEditFits(int(c->hits.size())+(index<0?1:!value?-1:0)))return -1;
  int selected=c->editHit(index,value);
- if(selected<0){status=ru("Нота вне диапазона или достигнут лимит клипа");return -1;}
+ if(selected<0){status=ru("Note out of range or clip limit reached");return -1;}
+ commitClipEdit();
+ return selected;
+}
+int Processor::replayClipHit(bool redo){
+ auto* c=currentClip();if(!c||!clipEditFits(c->replaySize(redo)))return -1;
+ int selected=c->replayHit(redo);
+ if(selected>=0)commitClipEdit();
+ return selected;
+}
+void Processor::commitClipEdit(){
  previewing=false;clipActive=true;
  if(presets().demo)presets().toggleDemo();
  updateClip();++clipRevision;
- status=ru("Клип изменён · исходный файл сохранён без изменений");
+ status=ru("Clip edited · Source file unchanged");
  updateHostDisplay(AudioProcessorListener::ChangeDetails().withNonParameterStateChanged(true));
- return selected;
 }
 void Processor::selectClip(int i){
  if(!isPositiveAndBelow(i,(int)clips.size()))return;
@@ -159,12 +179,12 @@ void Processor::restoreClips(const var& state){
    clipIndex=jlimit(0,(int)clips.size()-1,(int)state["selected"]);
    clipOptions=clipRecords[clipIndex].options;clipActive=state["active"];
  }
- if(rejected)status=ru("Повреждённых клипов: ")+String(rejected);
+ if(rejected)status=ru("Corrupt clips: ")+String(rejected);
  ++clipRevision;syncClip();
 }
 Result Processor::exportClip(File file,int map){
  auto* c=currentClip();if(!c||!paths::exportAllowed(file)||!file.hasFileExtension("mid;midi"))
-   return Result::fail(ru("Выберите клип и новое имя MIDI-файла"));
+   return Result::fail(ru("Choose a clip and a new MIDI file name"));
  auto config=roles;config.enabled&=!keyboard;
  auto region=processedClip(*c,clipOptions,config);auto out=identityNotes();
  if(map!=1&&config.enabled){
@@ -173,11 +193,11 @@ Result Processor::exportClip(File file,int map){
      int r=mappedRole(config,hit.note);
      if(map==0){if(r==88)r=37;if(r==89)r=39;}
      int key=-1;for(int n=0;n<128;++n)if(mappedRole(dest,n)==r){key=n;break;}
-     if(key<0)return Result::fail(ru("В выходной карте нет роли: ")+roleName(r));
+     if(key<0)return Result::fail(ru("Role missing from output map: ")+roleName(r));
      out[hit.note]=key;
    }
  }
  MemoryBlock bytes;auto result=writeClip(region,bytes,out);
  if(result.failed())return result;
- return file.replaceWithData(bytes.getData(),bytes.getSize())?Result::ok():Result::fail(ru("Ошибка записи MIDI"));
+ return file.replaceWithData(bytes.getData(),bytes.getSize())?Result::ok():Result::fail(ru("Could not write MIDI file"));
 }

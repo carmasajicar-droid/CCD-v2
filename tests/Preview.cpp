@@ -61,7 +61,7 @@ int checkSwitches(int bk){
  p.prepareToPlay(44100,128);p.memory(64,true);
  auto waitReady=[&]{
    const auto start=Time::getMillisecondCounterHiRes();
-   while(p.status!=String::fromUTF8("Готово")){
+   while(p.status!=String::fromUTF8("Ready")){
      MSG msg;
      while(PeekMessage(&msg,nullptr,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessage(&msg);}
      if(Time::getMillisecondCounterHiRes()-start>3000)return false;
@@ -147,6 +147,40 @@ int checkRender(File midiFile){
  std::cout<<"Offline vs paced MIDI clip: "<<frames*blocks<<" identical stereo frames"<<std::endl;
  return 0;
 }
+int checkMonitor(){
+ std::vector<float> reference;
+ for(int pass=0;pass<2;++pass){
+   auto proc=std::make_unique<ccd::Processor>();auto& p=*proc;
+   p.prepareToPlay(44100,128);drain();
+   if(p.sounds.empty())return 193;
+   p.assign(60,0);
+   if(pass){
+      p.settings.pads[60].mute=true;p.settings.pads[36].solo=true;
+      p.settings.rack.pad[60].fx[3]=1;p.settings.rack.pad[60].trim=.02f;
+      p.settings.master=0;
+   }
+   p.commit();drain();drain();
+   AudioBuffer<float> out(p.getTotalNumOutputChannels(),128);MidiBuffer midi;
+   p.processBlock(out,midi);
+   p.audition(0);drain();drain();
+   std::vector<float> signal;
+   for(int i=0;i<32;++i){
+      p.processBlock(out,midi);
+      for(int c=2;c<out.getNumChannels();++c)if(out.getMagnitude(c,0,128)>0)return 194;
+      signal.insert(signal.end(),out.getReadPointer(0),out.getReadPointer(0)+128);
+   }
+   if(!pass)reference=signal;
+   else if(reference!=signal||!p.settings.pads[60].mute||!p.settings.pads[36].solo)return 195;
+   if(*std::max_element(signal.begin(),signal.end())<.001f)return 196;
+   p.previewLevel=0;
+   for(int i=0;i<8;i++)p.processBlock(out,midi);
+   p.hit(60);float peak=0;
+   for(int i=0;i<32;i++){p.processBlock(out,midi);peak=jmax(peak,out.getMagnitude(0,128));}
+   if((peak>.001f)==bool(pass))return 197;
+ }
+ std::cout<<"Monitor unchanged under pad 60 mute, solo 36, FX, silent master. Normal hit follows mixer."<<std::endl;
+ return 0;
+}
 int check207(File folder){
  auto session=std::make_unique<ccd::Processor>();auto& p=*session;
  p.prepareToPlay(44100,128);
@@ -222,7 +256,7 @@ int check207(File folder){
  auto click=[&](int x,int y){auto* b=dynamic_cast<TextButton*>(window->getComponentAt(x,y));if(!b||!b->onClick)return false;b->onClick();drain();return true;};
  // A drop must land directly on the same step grid, without an extra navigation click.
  auto grid=[&]{return dynamic_cast<ccd::ui::Surface*>(window->getComponentAt(400,265));};
- if(!grid()||grid()->getTitle()!=String::fromUTF8("Шаги MIDI"))return 94;
+ if(!grid()||grid()->getTitle()!=String::fromUTF8("MIDI Grid"))return 94;
  auto step=[&](int column){
     auto* g=grid();if(!g)return false;
     Point<float> at{float(232+60*column),48.f};auto now=Time::getCurrentTime();
@@ -252,8 +286,10 @@ int check207(File folder){
  std::cout<<"2-track edits, moved SMF, preset and snapshot recall, global transport, wet recall OK"<<std::endl;
  return 0;
 }
+#include "WavDrop.inc"
 int wmain(int argc,wchar_t**argv){
- if(argc!=2)return 1;
+ bool labelsOnly=argc==3&&String(argv[2])=="--labels";
+ if(argc!=2&&!labelsOnly)return 1;
  ScopedJuceInitialiser_GUI gui;
  auto proc=std::make_unique<ccd::Processor>();
  auto& p=*proc;
@@ -261,10 +297,39 @@ int wmain(int argc,wchar_t**argv){
  auto view=std::unique_ptr<AudioProcessorEditor>(p.createEditor());
  view->setVisible(true);
  File folder(argv[1]);folder.createDirectory();
+ const char* tabs[]={"Kit","Editor","Mixer","Effects","Modulation","Presets","Sequencer"};
  for(int i=0;i<7;i++){
    auto button=dynamic_cast<TextButton*>(view->getComponentAt(235+i*85,26));
    if(!button)return 2;
+   const auto tabName=button->getButtonText(); // change() recreates the tab buttons.
+   if(tabName!=tabs[i])return 195;
    button->onClick();drain();
+   auto* motion=dynamic_cast<TextButton*>(view->getComponentAt(640,757));
+   if(!motion||!dynamic_cast<TextButton*>(view->getComponentAt(1170,32)))return 190;
+   if(i==0){
+     for(auto* mode:{"Glint · Eco","Glint · Smooth","Glint · Off"}){
+       if(motion->getButtonText()!=String::fromUTF8(mode))return 191;
+       motion->onClick();
+     }
+   }
+   for(int width:{868,1984}){
+     view->setSize(width,width*780/1240);
+     auto at=[&](int x,int y){return view->getComponentAt(x*width/1240,y*width/1240);};
+     auto* active=dynamic_cast<TextButton*>(at(235+i*85,26));
+     if(at(640,757)!=motion||!active||active->getButtonText()!=tabName||!active->getToggleState()||
+        !dynamic_cast<TextButton*>(at(1170,32))){
+       std::cerr<<"Hit test failed: tab "<<i<<", width "<<width<<std::endl;return 192;
+     }
+     if(i==1){
+       auto* decay=dynamic_cast<Slider*>(at(921,456));
+       if(!decay||decay->getMinimum()!=0||decay->getMaximum()!=8000)return 193;
+     }
+     if(i==0||i==6){
+       auto scaled=view->createComponentSnapshot(view->getLocalBounds());
+       if(scaled.getWidth()!=width||scaled.getHeight()!=view->getHeight())return 194;
+     }
+   }
+   view->setSize(1240,780);
    auto image=view->createComponentSnapshot(view->getLocalBounds());
    FileOutputStream out(folder.getChildFile("CCD-"+String(i)+".png"));out.setPosition(0);out.truncate();
    PNGImageFormat().writeImageToStream(image,out);
@@ -280,7 +345,24 @@ int wmain(int argc,wchar_t**argv){
      }
    }
  }
+ std::cout<<"Black Chrome: 7 tabs, reflection modes, transport and Decay hit testing at 70/160% OK"<<std::endl;
  view.reset();
+ if(labelsOnly){
+   if(ccd::roleName(37)!="Side Stick"||ccd::roleName(38)!="Snare"||ccd::roleName(88)!="Rimshot")return 196;
+   int checked=0;
+   for(auto item:p.presets().store.items){
+     if(!item.factory)continue;
+     auto text=item.displayName()+item.displayTags()+item.displayDescription();
+     for(auto c:text)if(c>=0x400&&c<=0x4ff)return 197;
+     if(item.doc["name"].toString()!=item.name)return 198;
+     item.factory=false;item.name=String::fromUTF8("Мой пресет");
+     if(item.displayName()!=item.name||item.displayTags()!=item.tags||item.displayDescription()!=item.description)return 199;
+     ++checked;
+   }
+   std::cout<<"English tabs, role names and "<<checked<<" factory labels. Original metadata and user names preserved."<<std::endl;
+   p.releaseResources();
+   return checked>0?0:200;
+ }
  if(!p.roles.enabled||p.roleTable.notes[36].pad!=36)return 54;
  p.roles.map=3;p.roles.custom[24]=38;p.roles.slots[38]=36;p.roles.tomStep=3;p.changeRoles();
  MemoryBlock mapped;p.getStateInformation(mapped);
@@ -374,6 +456,24 @@ int wmain(int argc,wchar_t**argv){
    if(!selector)return 121;
    selector->setSelectedItemIndex(0,sendNotificationSync);drain();
    if(q.clipActive||!q.currentClip())return 122;
+   auto* length=comboAt(93,709);if(!length)return 201;
+   length->setSelectedItemIndex(3,sendNotificationSync);drain();
+   auto buttonAt=[&](int x){
+     auto* b=dynamic_cast<TextButton*>(window->getComponentAt(x,665));
+     if(!b||!b->isEnabled()||!b->onClick)return false;
+     b->onClick();drain();return true;
+   };
+   if(!buttonAt(286))return 202;
+   length=comboAt(93,709);if(!length)return 203;
+   length->setSelectedItemIndex(1,sendNotificationSync);drain();
+   if(!buttonAt(195))return 204;
+   auto pattern=q.presets().pattern;
+   if(int(pattern["steps"])!=32||int(pattern["chain"][0]["steps"])!=64)return 205;
+   MemoryBlock sequence;q.getStateInformation(sequence);
+   if(!buttonAt(332)||q.presets().pattern["chain"].size()!=0)return 206;
+   q.setStateInformation(sequence.getData(),int(sequence.getSize()));drain();
+   if(JSON::toString(q.presets().pattern)!=JSON::toString(pattern))return 207;
+   std::cout<<"Step grid 64, duplicate, 32, reorder, remove and restore OK"<<std::endl;
    selector=comboAt(766,185);
    if(!selector)return 123;
    selector->setSelectedItemIndex(1,sendNotificationSync);drain();
@@ -454,6 +554,8 @@ int wmain(int argc,wchar_t**argv){
  }
  std::cout<<"Reference peak "<<maxPeak<<std::endl;
  if(maxPeak>1)return 45;
+ if(int error=checkMonitor())return error;
+ if(int error=checkWavDrop(folder))return error;
  if(int error=check207(folder))return error;
  if(int error=checkSwitches(bk))return error;
  if(int error=checkRender(folder.getChildFile("CCD-108.mid")))return error;

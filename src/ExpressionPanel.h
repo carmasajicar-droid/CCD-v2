@@ -23,15 +23,15 @@
      p.settings.pads[i].feel=p.settings.pads[note].feel;++count;
    }
    if(count)p.commit();
-   p.status=tr("Динамика скопирована на другие пэды   /   ")+String(count);refresh();
+   p.status=tr("Dynamics copied to pads   /   ")+String(count);refresh();
  }
  void velocityPlot(Graphics&g){
    int curve=p.settings.pads[note].feel.curve;
    float x=previewVelocity/127.f,y=velocityGain(x,curve);
    constexpr float left=47,top=39,w=280,h=135;
    box(g,{0,0,350,214},bg);
-   label(g,{13,4,126,24},tr("УРОВЕНЬ"),12,muted,true);
-   label(g,{138,4,195,24},String(roundToInt(100*y))+tr(" %    /    ")+String(Decibels::gainToDecibels(y),1)+tr(" дБ"),14,mint,true,Justification::centredRight);
+   label(g,{13,4,126,24},tr("LEVEL"),12,muted,true);
+   label(g,{138,4,195,24},String(roundToInt(100*y))+tr(" %    /    ")+String(Decibels::gainToDecibels(y),1)+tr(" dB"),14,mint,true,Justification::centredRight);
    for(int i=0;i<=4;++i){
      g.setColour(face);
      g.drawVerticalLine(roundToInt(left+i*w*.25f),top,top+h);
@@ -41,7 +41,7 @@
    label(g,{4,96,35,20},"50",12,muted,false,Justification::centredRight);
    label(g,{4,164,35,20},"0",12,muted,false,Justification::centredRight);
    label(g,{44,183,32,20},"1",12,muted);
-   label(g,{87,183,200,20},tr("СИЛА УДАРА  /  MIDI"),12,muted,true,Justification::centred);
+   label(g,{87,183,200,20},tr("VELOCITY  /  MIDI"),12,muted,true,Justification::centred);
    label(g,{292,183,40,20},"127",12,muted,false,Justification::centredRight);
    g.setColour(faint);g.drawLine(left,top+h,left+w,top);
    Path plot;plot.startNewSubPath(left,top+h);
@@ -59,15 +59,15 @@
    area({426,152,384,240},Colour(0xff292d33));
    area({426,402,384,241},Colour(0xff292d33));
    area({820,152,386,491},Colour(0xff292d33));
-   text({49,166,320,30},tr("Отклик на силу удара"),19,ink,true);
-   combo({49,207,350,34},{tr("Линейный"),tr("Мягкий"),tr("Жёсткий"),tr("Постоянный уровень"),tr("S-образный")},f.curve,[this,&f](int i){
+   text({49,166,320,30},tr("Velocity Response"),19,ink,true);
+   combo({49,207,350,34},{tr("Linear"),tr("Soft"),tr("Hard"),tr("Fixed"),tr("S-Curve")},f.curve,[this,&f](int i){
      f.curve=i;p.commit();refresh();
-   }).setTitle(tr("Кривая силы удара"));
+   }).setTitle(tr("Velocity Curve"));
    auto& graph=make<Surface>({49,254,350,214});
    graph.draw=[this](Graphics&g){velocityPlot(g);};
-   caption(49,477,345,tr("Сила удара при прослушивании"));
+   caption(49,477,345,tr("Preview Velocity"));
    auto& power=make<Slider>({43,504,350,34});
-   power.setTitle(tr("Сила пробного удара"));power.setRange(1,127,1);
+   power.setTitle(tr("Test Velocity"));power.setRange(1,127,1);
    power.setSliderStyle(Slider::LinearHorizontal);power.setTextBoxStyle(Slider::TextBoxRight,false,48,30);
    power.setValue(previewVelocity,dontSendNotification);
    power.setColour(Slider::thumbColourId,amber);power.setColour(Slider::trackColourId,amber.darker());
@@ -81,11 +81,11 @@
      auto& b=btn({49+i*89,551,83,38},String(level),[this,update,level]{
        update(level);ScopedValueSetter<int> temporarilySelect(beatNote,note);auditionBeat(level/127.f);
      });
-     b.setTitle(tr("Слушать с силой ")+String(level));b.setEnabled(occupied);
+     b.setTitle(tr("Audition at Velocity ")+String(level));b.setEnabled(occupied);
    }
-   caption(49,598,114,tr("Выход, дБ"));
+   caption(49,598,114,tr("Output, dB"));
    auto& level=make<Slider>({149,595,249,34});
-   level.setTitle(tr("Выход, дБ"));level.setRange(-18,0,.1);
+   level.setTitle(tr("Output, dB"));level.setRange(-18,0,.1);
    level.setSliderStyle(Slider::LinearHorizontal);level.setTextBoxStyle(Slider::TextBoxRight,false,54,30);
    level.setValue(f.outputDb,dontSendNotification);level.setDoubleClickReturnValue(true,0);
    level.setColour(Slider::thumbColourId,amber);level.setColour(Slider::trackColourId,amber.darker());
@@ -103,31 +103,31 @@
      mix.updateText();
      if(index>=3&&!f.hardware)for(auto* s:{&main,&mix}){s->setEnabled(false);s->setAlpha(.46f);}
    };
-   text({444,161,344,30},tr("Тембр и атака"),19,ink,true);
-   stage(439,196,0,tr("Срез ВЧ"),f.lowpass,0,1,.01,0);
-   stage(562,196,1,tr("Наклон"),f.tilt,-1,1,.01,0);
-   stage(684,196,2,tr("Атака"),f.transient,-1,1,.01,0);
-   text({444,414,230,34},tr("Вариации ударов"),19,ink,true);
-   toggle({694,413,97,36},f.human?tr("Вкл."):tr("Выкл."),f.human);
-   knob(439,462,tr("Строй"),f.cents,0,30,.1,4,tr(" цент"),f.human);
-   knob(562,462,tr("Уровень"),f.levelDb,0,3,.01,.6,tr(" дБ"),f.human);
-   knob(684,462,tr("Начало"),f.offsetMs,0,10,.01,.65,tr(" мс"),f.human);
-   text({444,603,352,29},tr("Случайные отклонения для каждого удара."),14,muted);
-   text({838,165,240,34},tr("Характер аппаратуры"),19,ink,true);
-   toggle({1090,164,97,36},f.hardware?tr("Вкл."):tr("Выкл."),f.hardware);
-   stage(833,207,3,tr("Разрядность"),f.bits,4,24,1,12,tr(" бит"));
-   stage(956,207,4,tr("Частота"),f.rateHz,2000,96000,100,26000,tr(" Гц"));
-   stage(1079,207,5,tr("Фильтр ЦАП"),f.dacHz,500,24000,100,12000,tr(" Гц"));
+   text({444,161,344,30},tr("Tone & Attack"),19,ink,true);
+   stage(439,196,0,tr("High Cut"),f.lowpass,0,1,.01,0);
+   stage(562,196,1,tr("Tilt"),f.tilt,-1,1,.01,0);
+   stage(684,196,2,tr("Attack"),f.transient,-1,1,.01,0);
+   text({444,414,230,34},tr("Humanize"),19,ink,true);
+   toggle({694,413,97,36},f.human?tr("On"):tr("Off"),f.human);
+   knob(439,462,tr("Tune"),f.cents,0,30,.1,4,tr(" ct"),f.human);
+   knob(562,462,tr("Level"),f.levelDb,0,3,.01,.6,tr(" dB"),f.human);
+   knob(684,462,tr("Start"),f.offsetMs,0,10,.01,.65,tr(" ms"),f.human);
+   text({444,603,352,29},tr("Random variation on each hit."),14,muted);
+   text({838,165,240,34},tr("Hardware Color"),19,ink,true);
+   toggle({1090,164,97,36},f.hardware?tr("On"):tr("Off"),f.hardware);
+   stage(833,207,3,tr("Bit Depth"),f.bits,4,24,1,12,tr(" bit"));
+   stage(956,207,4,tr("Cutoff"),f.rateHz,2000,96000,100,26000,tr(" Hz"));
+   stage(1079,207,5,tr("DAC Filter"),f.dacHz,500,24000,100,12000,tr(" Hz"));
    area({841,405,345,1},edge);
-   stage(833,424,6,tr("Насыщение"),f.drive,0,1,.01,.12);
-   auto& mix=control({980,430,185,120},tr("Общий Dry/Wet"),f.wet,0,1,.01,1);
+   stage(833,424,6,tr("Drive"),f.drive,0,1,.01,.12);
+   auto& mix=control({980,430,185,120},tr("Global Dry/Wet"),f.wet,0,1,.01,1);
    mix.textFromValueFunction=[](double t){return String(roundToInt(100*t))+" %";};
    mix.valueFromTextFunction=[](const String& s){return s.getDoubleValue()*.01;};
    mix.updateText();mix.setEnabled(f.hardware);mix.setAlpha(f.hardware?1.f:.46f);
-   text({956,565,234,25},tr("24 бита — без квантования"),14,muted);
-   text({956,592,234,25},tr("24 000 Гц — без фильтра ЦАП"),14,muted);
-   text({37,663,284,43},tr("Копировать динамику"),16,muted,true);
-   btn({254,663,193,43},tr("На категорию"),[this]{spreadExpression(false);}).setEnabled(occupied);
-   btn({457,663,193,43},tr("На весь набор"),[this]{spreadExpression(true);}).setEnabled(occupied);
-   btn({967,663,233,43},tr("Сбросить динамику"),[this]{p.settings.pads[note].feel=Expression{};p.commit();refresh();});
+   text({956,565,234,25},tr("24-bit bypasses quantization"),14,muted);
+   text({956,592,234,25},tr("24 kHz bypasses the DAC filter"),14,muted);
+   text({37,663,284,43},tr("Copy Dynamics"),16,muted,true);
+   btn({254,663,193,43},tr("To Category"),[this]{spreadExpression(false);}).setEnabled(occupied);
+   btn({457,663,193,43},tr("To Entire Kit"),[this]{spreadExpression(true);}).setEnabled(occupied);
+   btn({967,663,233,43},tr("Reset Dynamics"),[this]{p.settings.pads[note].feel=Expression{};p.commit();refresh();});
  }

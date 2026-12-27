@@ -36,6 +36,40 @@ void push(std::deque<var>& stack,var doc){
  if(stack.size()>=30)stack.pop_front();
  stack.push_back(doc);
 }
+// Range documents are shared with Undo, Redo and saved snapshots. Only replace
+// the changed child; cloning an embedded MIDI library on every knob is expensive.
+var replacing(const var& doc,Identifier key,const var& value){
+ auto result=object();
+ if(auto* d=doc.getDynamicObject())
+   for(auto& item:d->getProperties())put(result,item.name,item.value);
+ put(result,key,value);return result;
+}
+bool sameData(const var& a,const var& b){
+ // In JUCE an array also reports isObject(), but it is not a DynamicObject.
+ if(a.isArray()||b.isArray()){
+   if(!a.isArray()||!b.isArray()||a.size()!=b.size())return false;
+   for(int i=0;i<a.size();++i)if(!sameData(a[i],b[i]))return false;
+   return true;
+ }
+ if(auto* left=a.getDynamicObject()){
+   auto* right=b.getDynamicObject();
+   if(!right)return false;
+   auto& props=left->getProperties();
+   if(props.size()!=right->getProperties().size())return false;
+   for(auto& item:props)if(!b.hasProperty(item.name)||!sameData(item.value,b[item.name]))return false;
+   return true;
+ }
+ return !b.getDynamicObject()&&a==b;
+}
+bool sameMapping(const var& a,const var& b){
+ for(auto key:{"machine","machineId","bank","autoKit","variant","keyboard","keyboardSound","roles","profile"})
+   if(!sameData(a[key],b[key]))return false;
+ const auto& left=a["pads"];const auto& right=b["pads"];
+ if(left.size()!=right.size())return false;
+ for(int i=0;i<left.size();++i)for(auto key:{"note","variation","samples"})
+   if(!sameData(left[i][key],right[i][key]))return false;
+ return true;
+}
 }
 Presets::Presets(Processor& owner):store(File(String::fromUTF8(CCD_HOME)).getChildFile("Factory")),p(owner){
  strength=new AudioParameterFloat(ParameterID("presetAmount",1),"Preset Amount",
@@ -66,6 +100,7 @@ var Presets::amountState()const{
  auto v=object();put(v,"amount",amountValue);
  if(source&&target){
    put(v,"mask",amountMask);put(v,"from",source->doc);put(v,"to",target->doc);
+   put(v,"pinnedDiscrete",pinnedDiscrete);
  }
  return v;
 }
@@ -73,8 +108,9 @@ void Presets::writeAmount(var& doc)const{
  auto state=doc["presets"]["range"];
  if(state.isObject())put(state,"host",strength->get());
 }
-void Presets::readAmount(const var& v){
+void Presets::readAmount(const var& v,bool restoring){
  amountMask=(int)v["mask"]&31;
+ pinnedDiscrete=(int)v["pinnedDiscrete"]&25;
  auto decode=[&](var doc)->std::unique_ptr<Point>{
    if(!doc["shape"].isObject())return {};
    auto item=std::make_unique<Point>();item->doc=doc;
@@ -87,33 +123,43 @@ void Presets::readAmount(const var& v){
  amountEdited=0;
  auto value=jlimit(0.f,1.f,(float)v.getProperty("host",amountValue));
  static_cast<AudioProcessorParameter*>(strength)->setValue(value);
+ if(restoring&&amountMask){
+   // 2.0.7/8 stored the current settings separately from the original endpoints.
+   // Preserve later edits and host writes made just before the project was saved.
+   committed=p.settings;
+   morphShape(committed,source->settings,target->settings,amountValue,amountMask&~locks&15);
+   pinEdits();
+ }
  if(value!=amountValue&&amountMask){
-   switchEndpoint(value>=.5f);
+   if((value>=.5f)!=(amountValue>=.5f))switchEndpoint(value>=.5f);
    interpolate(value);
  }
  amountValue=value;
  publishRange();
 }
 void Presets::clearAmount(){
- source.reset();target.reset();amountMask=0;amountValue=1;amountEdited=0;
+ source.reset();target.reset();amountMask=pinnedDiscrete=0;amountValue=1;amountEdited=0;
  strength->setValueNotifyingHost(1);publishRange();
 }
 void Presets::publishRange(){
+ committed=p.settings;
  auto& r=ranges[writer];r.mask=amountMask&~locks&15;r.committed=amountValue;
  if(r.mask){r.start=source->settings;r.end=target->settings;}
+ p.reserveAmount(r.mask?&r.start.rack:nullptr,r.mask?&r.end.rack:nullptr);
  writer=middle.exchange(writer|4)&3;
 }
-void Presets::renderAmount(Settings& out)noexcept{
+bool Presets::renderAmount(Settings& out)noexcept{
  // Consume immutable endpoints. Never load a bank, touch JSON or allocate here.
  if(middle.load()&4){reader=middle.exchange(reader)&3;automated=false;}
- const auto& r=ranges[reader];if(!r.mask)return;
+ const auto& r=ranges[reader];if(!r.mask)return false;
  const auto value=strength->get();
- if(!automated&&value==r.committed)return;
+ if(!automated&&value==r.committed)return false;
  automated=value!=r.committed;
  morphShape(out,r.start,r.end,value,r.mask);
+ return true;
 }
 bool Presets::switchEndpoint(bool useTarget){
- auto mask=amountMask&~locks;
+ auto mask=amountMask&~locks&~pinnedDiscrete;
  const auto& doc=(useTarget?target:source)->doc;
  bool bank=(mask&1)&&doc["project"]["pads"].isArray();
  if(bank){
@@ -126,7 +172,7 @@ bool Presets::switchEndpoint(bool useTarget){
  if(mask&8)setNames(macroNames,doc["names"]);
  if(mask&16){
    pattern=doc["pattern"].clone();
-   if(!(locks&1)&&doc["roles"].isObject()){
+   if(!((locks|pinnedDiscrete)&1)&&doc["roles"].isObject()){
      p.roles=readRoles(doc["roles"]);p.roleTable=buildRoles(p.roles,p.pads);
    }
    p.restoreClips(doc["midi"]);
@@ -169,7 +215,7 @@ int Presets::activeIndex() const{
 void Presets::report(String s){p.status=s;++p.revision;}
 void Presets::result(Result r){
  if(r.wasOk()&&activeIndex()>=0)activeName=store.items[activeIndex()].name;
- report(r.wasOk()?ru("Готово"):r.getErrorMessage());
+ report(r.wasOk()?ru("Ready"):r.getErrorMessage());
 }
 var Presets::state()const{
  var v=object();put(v,"scope",scope);put(v,"locks",locks);put(v,"morphMacro",morphMacro);
@@ -192,7 +238,7 @@ void Presets::readState(const var& v){
    applyShape(point->settings,p.pads,doc["shape"],15,true);return point;
  };
  a=point(v["a"]);b=point(v["b"]);hasA=bool(a);hasB=bool(b);
- readAmount(v["range"]);
+ readAmount(v["range"],true);
  previous.clear();next.clear();baseline=last=full();ignoreNext=true;
  if(a&&b&&(bool)v["blending"])startBlend();p.setDemo(false);
 }
@@ -213,21 +259,38 @@ void Presets::sync(){
  if(demo||followHost)p.setDemo(demo);
  publishRange();p.commit();last=full();
 }
-void Presets::edited(){
+bool Presets::pinEdits(){
+ if(!(amountMask&15)||!pinShapeEdits(source->settings,target->settings,committed,p.settings))return false;
+ for(auto* point:{source.get(),target.get()}){
+   auto shape=captureShape(point->settings,p.pads,-1,point->doc["shape"]);
+   point->doc=replacing(point->doc,"shape",shape);
+ }
+ return true;
+}
+void Presets::pinDiscreteEdits(const var& project){
+ if(!amountMask)return;
+ const auto& prior=last["project"];
+ if((amountMask&17)&&!sameMapping(prior,project))pinnedDiscrete|=1;
+ if((amountMask&16)&&(!sameData(last["pattern"],pattern)||!sameData(prior["midi"],project["midi"])))pinnedDiscrete|=16;
+}
+void Presets::edited(const var& project){
  if(internal)return;
  if(ignoreNext){ignoreNext=false;return;}
  stopBlend();
  auto now=Time::getMillisecondCounterHiRes();
  if(editTime==0||now-editTime>360)push(previous,last);
+ amountEdited=0;
+ pinDiscreteEdits(project);
+ if(pinEdits())publishRange();
  editTime=now;next.clear();dirty=true;
  if(demo||followHost)p.setDemo(demo);
  last=full();
 }
 void Presets::save(String name,String type,String tags,String author,String description,String folder,int selected,bool overwrite){
  int i=activeIndex();
- if(overwrite&&(i<0||store.items[i].factory)){report(ru("Создайте пользовательскую копию"));return;}
+ if(overwrite&&(i<0||store.items[i].factory)){report(ru("Create a user copy first"));return;}
  if((type=="sound"||type=="fx")&&selected>=0&&(!isPositiveAndBelow(selected,128)||p.pads[selected].name.isEmpty())){
-   report(ru("Выберите занятый пэд"));return;
+   report(ru("Select a pad with a sound"));return;
  }
  auto data=object(),doc=object();
  if(type=="kit"||type=="snapshot"||type=="machine"){
@@ -251,7 +314,7 @@ void Presets::save(String name,String type,String tags,String author,String desc
  put(doc,"date",Time::getCurrentTime().toISO8601(true));put(doc,"folder",folder.trim());put(doc,"data",data);
  auto r=store.save(doc,overwrite?store.items[i].file:File());
  if(r.failed()){result(r);return;}
- activeId=id;activeName=name.trim();dirty=false;sync();baseline=last;report(ru("Сохранено • ")+activeName);
+ activeId=id;activeName=name.trim();dirty=false;sync();baseline=last;report(ru("Saved • ")+activeName);
 }
 void Presets::apply(const var& data,String type,int mask,bool defer){
  ScopedValueSetter<bool> guard(internal,true);
@@ -294,18 +357,18 @@ void Presets::load(int i){
  int sections=allowed(item.type);
  if(item.type=="sound" && (bool)item.doc["data"]["shape"]["includeFx"])sections|=4;
  int mask=sections&scope&~locks;
- if(!mask){report(ru("Нет выбранных незаблокированных разделов"));return;}
+ if(!mask){report(ru("No unlocked sections selected"));return;}
  const auto& data=item.doc["data"];
  if((item.type=="machine"||item.type=="kit"||item.type=="snapshot")&&!data["project"]["pads"].isArray()){
-   report(ru("В файле нет раскладки"));return;
+   report(ru("No pad layout in file"));return;
  }
  if((item.type=="sound"||item.type=="fx"||item.type=="mod")&&!data["shape"].isObject()){
-   report(ru("В файле нет параметров звука"));return;
+   report(ru("No sound settings in file"));return;
  }
- if(item.type=="pattern"&&!data["pattern"]["lanes"].isArray()){report(ru("В файле нет ритма"));return;}
+ if(item.type=="pattern"&&!data["pattern"]["lanes"].isArray()){report(ru("No pattern in file"));return;}
  remember();activeName=item.name;activeId=item.id;dirty=false;
  ScopedValueSetter<bool> guard(internal,true);
- amountEdited=0;amountMask=mask;
+ amountEdited=0;amountMask=mask;pinnedDiscrete=0;
  if((mask&4)&&(bool)data["shape"]["includeFilters"]&&!(locks&2))amountMask|=2;
  source=endpoint();
  apply(data,item.type,mask,true);
@@ -314,19 +377,19 @@ void Presets::load(int i){
  if(amountValue<1.f)interpolate(amountValue);
  if((mask&1)&&data["project"].isObject())p.publish();
  sync();++p.revision;baseline=last;
- if(!((mask&1)&&data["project"].isObject()))report(ru("Загружено • ")+item.name);
+ if(!((mask&1)&&data["project"].isObject()))report(ru("Loaded • ")+item.displayName());
 }
 void Presets::restorePoint(const var& v){
  if(!v.isObject())return;
  activeId=v["id"].toString();activeName=v["name"].toString();dirty=(bool)v["dirty"];
- readAmount(v["range"]);apply(v,"snapshot",31);
+ amountEdited=0;readAmount(v["range"]);apply(v,"snapshot",31);
 }
 void Presets::undo(){
- if(previous.empty()){report(ru("История пуста"));return;}
+ if(previous.empty()){report(ru("Nothing to undo"));return;}
  push(next,full());auto v=previous.back();previous.pop_back();restorePoint(v);editTime=0;
 }
 void Presets::redo(){
- if(next.empty()){report(ru("Нет отменённых действий"));return;}
+ if(next.empty()){report(ru("Nothing to redo"));return;}
  push(previous,full());auto v=next.back();next.pop_back();restorePoint(v);editTime=0;
 }
 void Presets::revert(){
@@ -344,12 +407,12 @@ void Presets::init(){
  if(mask&8){setNames(macroNames,{});morphMacro=-1;}
  if(mask&16){pattern=beat();p.restoreClips({});}
  activeId.clear();activeName="Original";dirty=locks!=0;
- sync();baseline=last;report(locks?ru("Защищённые разделы сохранены"):ru("Исходный звук"));
+ sync();baseline=last;report(locks?ru("Locked sections preserved"):ru("Original Sound"));
 }
 void Presets::resetMachine(){
- if(p.loaded<0||(locks&1)){report(ru("Набор не выбран или заблокирован"));return;}
+ if(p.loaded<0||(locks&1)){report(ru("No kit selected or kit locked"));return;}
  remember();stopBlend();clearAmount();ScopedValueSetter<bool> guard(internal,true);
- p.resetLocalProfile();dirty=true;sync();report(ru("Сброшено для текущего проекта"));
+ p.resetLocalProfile();dirty=true;sync();report(ru("Reset for this project"));
 }
 void Presets::randomize(){
  const int parts=scope&~locks;
@@ -366,12 +429,13 @@ void Presets::randomize(){
      }
    }
  }
- dirty=true;sync();report(ru("Новый вариант"));
+ if(parts&16)pinnedDiscrete|=16;
+ pinEdits();dirty=true;sync();report(ru("New variation"));
 }
 void Presets::capture(bool sideB){
  auto& point=sideB?b:a;
  point=std::make_unique<Point>();point->doc=full(false);point->settings=p.settings;
- hasA=bool(a);hasB=bool(b);stopBlend();sync();report(sideB?ru("Сохранено B"):ru("Сохранено A"));
+ hasA=bool(a);hasB=bool(b);stopBlend();sync();report(sideB?ru("Stored B"):ru("Stored A"));
 }
 void Presets::recall(bool sideB){
  auto& point=sideB?b:a;if(!point)return;
@@ -395,7 +459,7 @@ void Presets::morph(float value){
 }
 void Presets::renameMacro(int i,String name){
  if(!isPositiveAndBelow(i,8)||name.trim().isEmpty()||(locks&8))return;
- remember();macroNames[i]=name.trim().substring(0,30);dirty=true;sync();++p.revision;
+ remember();macroNames[i]=name.trim().substring(0,30);pinnedDiscrete|=8;dirty=true;sync();++p.revision;
 }
 void Presets::toggleDemo(){
  demo=!demo;
@@ -409,7 +473,11 @@ void Presets::setFollow(bool follow){
  followHost=follow;demo=false;p.setDemo(false);sync();++p.revision;
 }
 Result Presets::exportMidi(File file,int bars){return p.exportPattern(file,bars);}
-void Presets::tick(){
+void Presets::tick(bool hostEdit){
+ if(hostEdit&&pinEdits()){
+   // A concurrent direct host lane takes priority over Preset Amount.
+   if(strength->get()==amountValue)sync();
+ }
  if(strength->get()!=amountValue)changeAmount(strength->get(),false);
  if(isPositiveAndBelow(morphMacro,8)&&a&&b){
    auto v=p.settings.rack.macros[morphMacro];

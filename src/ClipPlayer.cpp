@@ -59,8 +59,8 @@ MidiClip processedClip(const MidiClip& clip,const ClipOptions& opts,const RoleCo
     if(clip.hits.empty()||!std::isfinite(clip.endBeat)||clip.endBeat<=0){
         return out;
     }
-    double start=std::isfinite(opts.start)?std::clamp(opts.start,0.,clip.endBeat):0.;
-    double end=std::isfinite(opts.end)&&opts.end>0?std::min(opts.end,clip.endBeat):clip.endBeat;
+    double start=opts.loopStart(clip);
+    double end=opts.loopEnd(clip);
     if(end<=start)return out;
     out.ppq=clip.ppq;out.tracks=clip.tracks;out.name=clip.name;
     out.endBeat=end-start;out.pitched=clip.pitched;

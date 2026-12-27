@@ -70,6 +70,38 @@ TEST(ClipFile,NonGridEditKeepsOtherTrackAndSource){
     while(!c.hits.empty())ASSERT_EQ(c.editHit(0,nullptr),0);
     ASSERT_TRUE(restored.restoreHits(c.noteEdits));EXPECT_TRUE(restored.hits.empty());
 }
+TEST(ClipFile,AutomaticExtensionReversesAcrossReloadAndHistory){
+    // Both tracks end on the same downbeat, with trailing rests after the hits.
+    auto raw=smf(96,{{13,0x99,37,106,65,37,0,18,255,47,0},
+                     {63,0x91,51,89,29,51,0,4,255,47,0}});
+    MidiClip c;ASSERT_TRUE(parseClip(raw,c).wasOk());
+    const auto original=c.hits;
+    ASSERT_EQ(c.endBeat,1.);
+    auto moved=original[0];moved.beat+=4.;moved.length=.4;moved.velocity=50;
+    ASSERT_EQ(c.editHit(0,&moved),1);
+    EXPECT_EQ(c.endBeat,moved.beat+.4);
+    MidiClip restored;ASSERT_TRUE(parseClip(raw,restored).wasOk());
+    ASSERT_TRUE(restored.restoreHits(c.noteEdits));
+    EXPECT_FALSE(restored.canReplay(false));
+    ASSERT_EQ(restored.editHit(1,&original[0]),0);
+    EXPECT_EQ(restored.endBeat,1.);EXPECT_EQ(restored.hits,original);
+    ASSERT_EQ(restored.replayHit(false),1);
+    EXPECT_EQ(restored.hits,c.hits);EXPECT_EQ(restored.endBeat,c.endBeat);
+    ASSERT_EQ(restored.replayHit(true),0);
+    EXPECT_EQ(restored.endBeat,1.);
+    ASSERT_EQ(c.editHit(1,nullptr),0);EXPECT_EQ(c.endBeat,1.);
+    ASSERT_EQ(c.replaySize(false),2);ASSERT_EQ(c.replayHit(false),1);
+    ASSERT_EQ(c.replayHit(false),0);EXPECT_EQ(c.hits,original);
+    auto extra=original[0];extra.note=40;extra.length=3.;
+    ASSERT_EQ(c.editHit(-1,&extra),1);
+    EXPECT_FALSE(c.canReplay(true));EXPECT_EQ(c.endBeat,extra.beat+3.);
+    ASSERT_EQ(c.replayHit(false),2);EXPECT_EQ(c.hits,original);
+    ASSERT_EQ(c.replayHit(true),1);
+    extra.length=.01;ASSERT_EQ(c.editHit(1,&extra),1);
+    EXPECT_EQ(c.endBeat,1.);EXPECT_EQ(c.hits[2],original[1]);
+    ASSERT_EQ(c.editHit(0,nullptr),0);ASSERT_EQ(c.replayHit(false),0);
+    EXPECT_EQ(c.hits[0],original[0]);EXPECT_EQ(c.hits[1],extra);
+}
 TEST(ClipFile,SMPTETransitions){
     // 25 frames/s, 40 subframes, tempo switches after 500 ticks.
     auto data=smf(0xe728,{{0,0x99,38,86,0x83,0x74,255,81,3,15,66,64,

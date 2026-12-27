@@ -15,6 +15,7 @@ public:
     // Single audio consumer. Supply a preallocated empty buffer and quarter-note PPQ.
     // Also call for the first stopped block, to release any held gate/loop notes.
     void render(juce::MidiBuffer& midi,int samples,double sampleRate,double bpm,double ppq,bool playing) noexcept;
+    int cursor(double ppq)const noexcept;
     juce::Result exportMidi(juce::File destination,int bars=4) const;
 private:
     struct Impl;

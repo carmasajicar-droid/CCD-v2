@@ -46,7 +46,7 @@ inline float velocityGain(float v,int curve) noexcept {
 }
 struct Pad:Bus {
  Expression feel;
- float tune=0,start=0,end=1,fadeIn=0,fadeOut=0;
+ float tune=0,start=0,end=1,fadeIn=0,fadeOut=0,decayMs=0;
  bool reverse=false;
  int choke=0,mode=0,bus=5,root=60;
 };

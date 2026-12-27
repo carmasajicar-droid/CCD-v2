@@ -17,6 +17,8 @@ struct ModRoute {
 struct Strip {
     std::array<FilterParams,2> filters{};
     bool parallel=false;
+    int delaySync=0;
+    bool matchComp=false,matchSat=false,diffuse=true;
     // EQ, compressor, transient, saturation, bit crusher, reverb, delay.
     std::array<float,7> fx{};
     // By processor, independent of order: seven inserts, A/B filters, sweep, stereo width.
@@ -35,6 +37,7 @@ struct RackParams {
     std::array<float,8> macros{};
     float lfoHz=1,attackMs=0,decayMs=350;
     bool keepTails=true;
+    int lfoSync=0;
     bool operator==(const RackParams&) const = default;
 };
 juce::var rackToVar(const RackParams&);

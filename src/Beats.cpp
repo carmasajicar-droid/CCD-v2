@@ -15,8 +15,21 @@ struct Event {
     uint8 note,velocity,step;
     bool operator==(const Event&)const=default;
 };
+struct Lane {
+    int note=0,period=16,shift=0;
+    struct Cell {float chance=0;uint8 velocity=0,ratchet=1;bool operator==(const Cell&)const=default;};
+    std::array<Cell,64> data{};
+    bool operator==(const Lane&)const=default;
+};
+struct Part {
+    int length=16;
+    std::vector<Lane> lanes;
+    bool operator==(const Part&)const=default;
+};
 struct Score {
-    std::vector<Event> events;
+    std::vector<Part> parts;
+    int length=0;
+    std::array<double,17> pos{};
     double bpm=110;
 };
 using Pads=std::array<Sound,128>;
@@ -82,7 +95,7 @@ struct Beats::Impl {
     double expected=0;
     std::array<bool,128> held{};
     void publish(Score next){
-        if(latest.events==next.events){latest.bpm=next.bpm;return;}
+        if(latest.parts==next.parts&&latest.pos==next.pos){latest.bpm=next.bpm;return;}
         latest=next;
         slots[back]=std::move(next);
         back=middle.exchange(back|dirty,std::memory_order_acq_rel)&3;
@@ -92,9 +105,9 @@ struct Beats::Impl {
         front=middle.exchange(front,std::memory_order_acq_rel)&3;
         return true;
     }
-    void silence(MidiBuffer& midi)noexcept{
+    void silence(MidiBuffer& midi,int offset=0)noexcept{
         for(int i=0;i<128;++i)if(held[i]){
-            midi.addEvent(MidiMessage::noteOff(1,i),0);
+            midi.addEvent(MidiMessage::noteOff(1,i),offset);
             held[i]=false;
         }
     }
@@ -102,10 +115,14 @@ struct Beats::Impl {
 Beats::Beats():impl(std::make_unique<Impl>()){}
 Beats::~Beats()=default;
 bool Beats::compile(const var& pattern,const Pads& pads){
-    auto lanes=pattern["lanes"].getArray();
-    if(!lanes||lanes->size()>128)return false;
-    auto pos=positions(pattern);
     Score score;score.bpm=number(pattern["bpm"],110,10,999);
+    score.pos=positions(pattern);
+    auto append=[&](const var& item){
+    auto lanes=item["lanes"].getArray();
+    if(!lanes||lanes->size()>128)return false;
+    Part part;
+    part.length=16*jlimit(1,4,int(number(item["steps"],16,16,64))/16);
+    score.length+=part.length;
     // Keep at most one lane per note; explicit assignments override category
     // fallbacks that would otherwise trigger the same voice twice.
     std::array<const var*,128> targets{};
@@ -117,26 +134,66 @@ bool Beats::compile(const var& pattern,const Pads& pads){
     }
     for(int note=0;note<128;++note)if(targets[note]){
         auto& lane=*targets[note];
-        for(int step=0;step<steps;++step){
-            int velocity=roundToInt(cell(lane["velocity"],step,0,0,127));
-            float probability=(float)cell(lane["probability"],step,1,0,1);
-            if(!velocity||probability<=0)continue;
-            int ratchet=roundToInt(cell(lane["ratchet"],step,1,1,8));
-            double width=(pos[step+1]-pos[step])/ratchet;
-            for(int r=0;r<ratchet;++r){
-                double begin=pos[step]+r*width;
-                score.events.push_back({begin,probability,(uint8)note,(uint8)velocity,(uint8)step});
-                score.events.push_back({begin+.75*width,probability,(uint8)note,0,(uint8)step});
-            }
+        Lane line;line.note=note;
+        line.period=int(number(lane["period"],0,0,part.length));
+        if(!line.period)line.period=part.length;
+        line.shift=int(number(lane["shift"],0,-63,63));
+        for(int i=0;i<line.period;++i){
+            auto& cellData=line.data[i];
+            cellData.velocity=uint8(roundToInt(cell(lane["velocity"],i,0,0,127)));
+            cellData.chance=float(cell(lane["probability"],i,1,0,1));
+            cellData.ratchet=uint8(roundToInt(cell(lane["ratchet"],i,1,1,8)));
         }
+        part.lanes.push_back(line);
     }
-    std::sort(score.events.begin(),score.events.end(),[](const Event& a,const Event& b){
-        if(a.beat!=b.beat)return a.beat<b.beat;
-        if(bool(a.velocity)!=bool(b.velocity))return !a.velocity;
-        return a.note<b.note;
-    });
+    score.parts.push_back(std::move(part));
+    return true;
+    };
+    if(!append(pattern))return false;
+    if(auto* chain=pattern["chain"].getArray()){
+        if(chain->size()>15)return false;
+        for(auto& child:*chain)if(!append(child))return false;
+    }
     impl->publish(std::move(score));
     return true;
+}
+// Enumerate only cells whose grooved interval intersects this request.
+// A lone pattern lets odd lane periods drift across its loop. Chain entries
+// restart their own lanes on entry. PPQ seeking is independent of block size.
+template<typename Emit>
+static void visitScore(const Score& score,double lo,double hi,Emit emit){
+    if(score.length<=0)return;
+    for(int64 tick=int64(std::floor(lo*4))-1;tick<=int64(std::floor(hi*4))+1;++tick){
+        const auto bar=int64(std::floor(tick/16.));
+        int step=int(tick-16*bar);
+        double start=bar*barLength+score.pos[step],end=bar*barLength+score.pos[step+1];
+        if(start>=hi||end<=lo)continue;
+        int local=int((tick%score.length+score.length)%score.length);
+        for(const auto& part:score.parts){
+            if(local>=part.length){local-=part.length;continue;}
+            for(const auto& lane:part.lanes){
+                auto phase=(score.parts.size()==1?tick:local)-lane.shift;
+                const auto& c=lane.data[(phase%lane.period+lane.period)%lane.period];
+                if(!c.velocity||c.chance<=0)continue;
+                Event e{0,c.chance,uint8(lane.note),c.velocity,uint8(step)};
+                if(!accepted(e,bar))continue;
+                const auto width=(end-start)/c.ratchet;
+                for(int r=0;r<c.ratchet;++r){
+                    e.beat=start+r*width;e.velocity=c.velocity;
+                    if(e.beat>=lo&&e.beat<hi&&!emit(e))return;
+                    e.beat+=.75*width;e.velocity=0;
+                    if(e.beat>=lo&&e.beat<hi&&!emit(e))return;
+                }
+            }
+            break;
+        }
+    }
+}
+int Beats::cursor(double ppq)const noexcept{
+    int len=impl->slots[impl->front].length;
+    if(len<=0)return 0;
+    auto tick=int64(std::floor(4*ppq));
+    return int((tick%len+len)%len);
 }
 void Beats::render(MidiBuffer& midi,int samples,double sampleRate,double bpm,double ppq,bool playing)noexcept{
     if(samples<=0)return;
@@ -152,43 +209,40 @@ void Beats::render(MidiBuffer& midi,int samples,double sampleRate,double bpm,dou
     if(changed||(e.running&&std::abs(ppq-e.expected)>.5*delta))e.silence(midi);
     e.expected=ppq+samples*delta;
     e.running=true;
-    const auto& events=e.slots[e.front].events;
-    if(events.empty())return;
-    // Half-open, nearest-frame window. An event rounded to the next block's
-    // first sample must be emitted there exactly once.
-    double lo=ppq-delta*.5,hi=e.expected-delta*.5;
-    for(int64 bar=(int64)std::floor(lo/barLength);bar*barLength<hi;++bar){
-        const auto origin=bar*barLength;
-        auto it=std::lower_bound(events.begin(),events.end(),lo-origin,
-                                  [](const Event& event,double beat){return event.beat<beat;});
-        for(;it!=events.end()&&it->beat<hi-origin;++it){
-            if(!accepted(*it,bar))continue;
-            auto sample=(int)std::floor((origin+it->beat-ppq)/delta+.5);
-            midi.addEvent(message(*it),jlimit(0,samples-1,sample));
-            e.held[it->note]=it->velocity!=0;
-        }
-    }
+    // The processor reserves 512 KiB. Bound even oversized offline blocks
+    // and pathological tempos, leaving room for all outstanding note-offs.
+    int budget=48000;
+    visitScore(e.slots[e.front],ppq-delta*.5,e.expected-delta*.5,[&](const Event& ev){
+        if(--budget<=0){e.silence(midi,samples-1);return false;}
+        auto sample=int(std::floor((ev.beat-ppq)/delta+.5));
+        midi.addEvent(message(ev),jlimit(0,samples-1,sample));
+        e.held[ev.note]=ev.velocity!=0;
+        return true;
+    });
 }
 Result Beats::exportMidi(File destination,int bars)const{
-    if(!paths::exportAllowed(destination))return error("Для экспорта выберите новое имя файла");
+    if(!paths::exportAllowed(destination))return error("Choose a new file name for export");
     if(!destination.hasFileExtension("mid;midi")||destination.isSymbolicLink())
-        return error("Выберите файл .mid или .midi");
-    if(bars<1||bars>256)return error("Длина экспорта от 1 до 256 тактов");
+        return error("Select a .mid or .midi file");
+    if(bars<1||bars>256)return error("Export length must be 1–256 bars");
     auto& score=impl->latest;
-    if(score.events.empty())return error("В ритме нет активных шагов");
-    if(score.events.size()*bars>1048576u)return error("Уменьшите число тактов для плотного ритма");
     MidiMessageSequence seq;
     seq.addEvent(MidiMessage::tempoMetaEvent(roundToInt(60000000./score.bpm)));
     seq.addEvent(MidiMessage::timeSignatureMetaEvent(4,4));
-    for(int bar=0;bar<bars;++bar)for(auto& x:score.events)if(accepted(x,bar)){
-        auto m=message(x);m.setTimeStamp(std::round((bar*barLength+x.beat)*ticksPerBeat));seq.addEvent(m);
-    }
+    int count=0;
+    visitScore(score,0.,bars*barLength,[&](const Event& e){
+        if(++count>1048576)return false;
+        auto m=message(e);m.setTimeStamp(std::round(e.beat*ticksPerBeat));seq.addEvent(m);
+        return true;
+    });
+    if(!count)return error("This pattern has no active steps");
+    if(count>1048576)return error("Reduce the export length for this dense pattern");
     auto end=MidiMessage::endOfTrack();
     end.setTimeStamp(bars*barLength*ticksPerBeat);seq.addEvent(end);
     MidiFile file;file.setTicksPerQuarterNote(ticksPerBeat);file.addTrack(seq);
     MemoryOutputStream stream;
     if(!file.writeTo(stream,0)||!destination.replaceWithData(stream.getData(),stream.getDataSize()))
-        return error("Не удалось записать MIDI");
+        return error("Could not write MIDI file");
     return Result::ok();
 }
 }

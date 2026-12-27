@@ -57,7 +57,7 @@
  }
  void wireVariants(){
    candidates.list.setRowHeight(46);
-   candidates.list.setTitle(tr("Варианты роли по сходству"));
+   candidates.list.setTitle(tr("Similar Sounds for Role"));
    candidates.clicked=[this](int i){hearVariant(i);};
    candidates.loaded=[this](int i){applyVariant(i);};
    candidates.drag=[this]{return var("ccd:sound:"+String(candidate));};
@@ -65,9 +65,9 @@
      if(!validSound(i))return;
      const auto& s=p.sounds[i];
      if(selected){g.fillAll(face);g.setColour(amber);g.fillRect(0,0,3,r.getHeight());}
-     if(i==applied)label(g,{r.getWidth()-99,1,87,43},tr("В наборе"),14,mint,true,Justification::centredRight);
+     if(i==applied)label(g,{r.getWidth()-99,1,87,43},tr("In Kit"),14,mint,true,Justification::centredRight);
      label(g,{12,1,r.getWidth()-111,23},s.name,16,selected?amber:ink,true);
-     String meta=String(s.seconds,2)+tr(" с     /     ")+String(roundToInt(s.centroid))+tr(" Гц     /     ")+String(s.loudness,1)+" LU";
+     String meta=String(s.seconds,2)+tr(" s     /     ")+String(roundToInt(s.centroid))+tr(" Hz     /     ")+String(s.loudness,1)+" LU";
      if(s.variant.isNotEmpty())meta+="     /     "+s.variant;
      label(g,{12,23,r.getWidth()-111,20},meta,13,muted);
      g.setColour(edge);g.drawHorizontalLine(45,5.f,r.getWidth()-5.f);
@@ -77,21 +77,21 @@
    auto ids=orderedRoles();
    int pages=jmax(1,(int(ids.size())+9)/10);
    rolePage=jlimit(0,pages-1,rolePage);
-   btn({24,89,266,35},tr("‹   Назад к набору"),[this]{
+   btn({24,89,266,35},tr("‹   Back to Kit"),[this]{
      showVariants=false;showRoles=true;roleScroll=true;refresh();
    });
-   caption(26,133,266,tr("Роли   /   перетащите звук"));
+   caption(26,133,266,tr("Roles   /   Drop a Sound"));
    for(int i=0;i<10&&rolePage*10+i<int(ids.size());++i){
      int id=ids[rolePage*10+i];
      auto& tile=make<Surface>({24,161+52*i,266,48});
-     tile.setTitle(roleName(id));
+     tile.setTitle(roleName(id));tile.getProperties().set("wavRole",id);
      tile.draw=[this,id,&tile](Graphics&g){
        auto& route=p.roleTable.roles[id];
        bool active=chosenRole==id,over=tile.hovered.x>=0;
        box(g,tile.getLocalBounds(),over?amber.darker(.5f):active?face:bg,4);
        if(active||over){g.setColour(amber);g.fillRect(0,4,3,40);}
        label(g,{12,1,238,23},roleName(id),15,active?amber:ink,true);
-       auto name=route.pad<0?tr("Нет звука"):p.pads[route.pad].name;
+       auto name=route.pad<0?tr("No Sound"):p.pads[route.pad].name;
        if(route.pad>=0&&route.used!=id)name=roleName(route.used)+tr("  →  ")+name;
        label(g,{12,23,243,21},name,13,route.used!=id?amber:muted);
      };
@@ -107,23 +107,23 @@
    btn({222,691,68,35},tr("›"),[this]{++rolePage;refresh();}).setEnabled(rolePage+1<pages);
  }
  void poolPanel(){
-   caption(926,85,290,tr("Все звуки   /   ")+String(int(p.sounds.size())));
+   caption(926,85,290,tr("All Sounds   /   ")+String(int(p.sounds.size())));
    place(soundQuery,{926,116,290,34});
-   soundQuery.setTextToShowWhenEmpty(tr("Поиск по названию или группе"),muted);
-   StringArray opts{tr("Все категории")};
+   soundQuery.setTextToShowWhenEmpty(tr("Search by name or group"),muted);
+   StringArray opts{tr("All Categories")};
    for(auto& k:categories)opts.add(category(k));
    combo({926,157,153,31},opts,categories.indexOf(cat)+1,[this](int i){cat=i?categories[i-1]:String();filterSounds();});
-   combo({1085,157,131,31},{tr("По группе"),tr("По длине"),tr("По пику"),tr("По громкости")},sortBy.getIntValue(),[this](int i){sortBy=String(i);filterSounds();});
+   combo({1085,157,131,31},{tr("Group"),tr("Duration"),tr("Peak"),tr("Loudness")},sortBy.getIntValue(),[this](int i){sortBy=String(i);filterSounds();});
    place(sounds.list,{926,197,290,395});filterSounds();
    sounds.list.setColour(ListBox::backgroundColourId,Colours::transparentBlack);
    shapes.push_back([this](Graphics&g){
      if(!sounds.ids.empty())return;
-     label(g,{926,336,290,30},tr("Звуки не найдены"),17,ink,true,Justification::centred);
-     label(g,{926,366,290,30},tr("Измените запрос или категорию"),14,muted,false,Justification::centred);
+     label(g,{926,336,290,30},tr("No sounds found"),17,ink,true,Justification::centred);
+     label(g,{926,366,290,30},tr("Change the search or category"),14,muted,false,Justification::centred);
    });
-   text({927,598,289,26},tr("Перетащите звук на роль или клавиши"),14,muted);
+   text({927,598,289,26},tr("Drop a sound onto a role or the keyboard"),14,muted);
    auto& keyboard=make<Surface>({926,630,290,57});
-   keyboard.setTitle(tr("Перетащите звук для игры на клавишах"));
+   keyboard.setTitle(tr("Drop a sound here to play it chromatically"));
    keyboard.draw=[&keyboard](Graphics&g){
      for(int i=0;i<14;++i){
        box(g,{6+20*i,1,19,55},keyboard.hovered.x>=0?amber:muted,2);
@@ -136,7 +136,7 @@
    keyboard.drop=[keys](String s,Point<int>){
      if(s.startsWith("ccd:sound:"))keys(s.fromLastOccurrenceOf(":",false,false).getIntValue());
    };
-   btn({926,693,290,34},tr("Выбранный звук на клавиши"),[this,keys]{keys(sound);}).setEnabled(validSound(sound));
+   btn({926,693,290,34},tr("Map Selection to Keys"),[this,keys]{keys(sound);}).setEnabled(validSound(sound));
  }
  void variantPanel(){
    machines.list.setVisible(false);deviceQuery.setVisible(false);
@@ -159,38 +159,38 @@
    if(std::find(matches.begin(),matches.end(),candidate)==matches.end())candidate=matches.empty()?-1:matches.front();
    text({330,87,557,25},p.devices[p.loaded].name,16,muted,true);
    text({330,117,322,37},roleName(chosenRole),24,ink,true);
-   text({645,117,238,37},tr("По сходству   ")+String(int(matches.size()))+" / "+String(int(ids.size())),15,mint,true,Justification::centredRight);
-   combo({327,167,155,32},{tr("Длина"),tr("Короче 0,35 с"),tr("0,35–1 с"),tr("От 1 с")},variantLength,[this](int i){variantLength=i;refresh();});
-   combo({488,167,150,32},{tr("Яркость"),tr("Тёмные"),tr("Средние"),tr("Яркие")},variantTone,[this](int i){variantTone=i;refresh();});
-   combo({644,167,146,32},{tr("Громкость"),tr("Тихие"),tr("Средние"),tr("Громкие")},variantLevel,[this](int i){variantLevel=i;refresh();});
-   btn({796,167,92,32},tr("Сброс"),[this]{resetFilters();refresh();});
+   text({645,117,238,37},tr("Similarity   ")+String(int(matches.size()))+" / "+String(int(ids.size())),15,mint,true,Justification::centredRight);
+   combo({327,167,155,32},{tr("Length"),tr("Under 0.35 s"),tr("0.35–1 s"),tr("1 s or more")},variantLength,[this](int i){variantLength=i;refresh();});
+   combo({488,167,150,32},{tr("Brightness"),tr("Dark"),tr("Medium"),tr("Bright")},variantTone,[this](int i){variantTone=i;refresh();});
+   combo({644,167,146,32},{tr("Loudness"),tr("Quiet"),tr("Medium"),tr("Loud")},variantLevel,[this](int i){variantLevel=i;refresh();});
+   btn({796,167,92,32},tr("Reset"),[this]{resetFilters();refresh();});
    place(candidates.list,{328,210,560,273});candidates.refresh(candidate);
    if(matches.empty()){
      candidates.list.setVisible(false);
-     text({332,268,545,36},ids.empty()?tr("Вариантов для этой роли нет"):tr("Нет совпадений"),19,ink,true,Justification::centred);
-     text({332,311,545,32},ids.empty()?tr("Перетащите звук из правого списка на роль слева"):tr("Нажмите «Сброс», чтобы убрать фильтры"),15,muted,false,Justification::centred);
+     text({332,268,545,36},ids.empty()?tr("No variations for this role"):tr("No matches"),19,ink,true,Justification::centred);
+     text({332,311,545,32},ids.empty()?tr("Drag a sound from the list on the right to a role on the left"):tr("Click Reset to clear filters"),15,muted,false,Justification::centred);
    }
    bool can=validSound(candidate);
    btn({328,496,75,35},tr("‹"),[this]{navigateVariant(-1);}).setEnabled(can);
    btn({408,496,75,35},tr("›"),[this]{navigateVariant(1);}).setEnabled(can);
-   btn({489,496,115,35},tr("Случайный"),[this]{navigateVariant(0);}).setEnabled(can);
-   btn({610,496,103,35},tr("В набор"),[this]{applyVariant(candidate);}).setEnabled(can);
-   btn({719,496,169,35},tr("Закрепить"),[this]{applyVariant(candidate,true);}).setEnabled(can);
-   text({330,540,558,24},tr("Один щелчок — слушать. Двойной — назначить в набор."),14,muted);
+   btn({489,496,115,35},tr("Random"),[this]{navigateVariant(0);}).setEnabled(can);
+   btn({610,496,103,35},tr("Assign to Kit"),[this]{applyVariant(candidate);}).setEnabled(can);
+   btn({719,496,169,35},tr("Pin"),[this]{applyVariant(candidate,true);}).setEnabled(can);
+   text({330,540,558,24},tr("Click to preview. Double-click to assign to the kit."),14,muted);
    area({328,576,560,1},edge);
-   caption(330,588,400,tr("Чередование звуков этой роли"));
+   caption(330,588,400,tr("Role Variations"));
    int mode=p.variationMode[chosenRole];
-   combo({328,619,285,34},{tr("Выкл."),tr("По очереди"),tr("Случайно"),tr("По силе удара")},mode,[this](int i){
+   combo({328,619,285,34},{tr("Off"),tr("Round Robin"),tr("Random"),tr("Velocity Layers")},mode,[this](int i){
      p.setVariation(chosenRole,i,i==3?3:jmax(2,p.variationCount[chosenRole]));refresh();
    }).setEnabled(ids.size()>=2);
-   text({628,619,140,34},tr("Вариантов"),14,muted,true);
+   text({628,619,140,34},tr("Variations"),14,muted,true);
    StringArray counts;
    int maxCount=jlimit(2,16,int(ids.size()));
    for(int i=2;i<=maxCount;++i)counts.add(String(i));
    combo({773,619,115,34},counts,jlimit(2,maxCount,p.variationCount[chosenRole])-2,[this,mode](int i){
      p.setVariation(chosenRole,mode,i+2);refresh();
    }).setEnabled(mode==1||mode==2);
-   text({330,663,560,29},mode==3?tr("Три слоя по громкости для слабых, средних и сильных ударов."):
-     mode?tr("Используются ближайшие по звучанию варианты."):tr("Каждый удар воспроизводит назначенный звук."),14,muted);
-   text({330,695,560,25},tr("«Закрепить» сохраняет звук для этой роли в профиле аппарата."),14,mint);
+   text({330,663,560,29},mode==3?tr("Three velocity layers for soft, medium and hard hits."):
+     mode?tr("Uses the closest matching sounds."):tr("Every hit plays the assigned sound."),14,muted);
+   text({330,695,560,25},tr("Pin saves the sound for this role in the device profile."),14,mint);
  }

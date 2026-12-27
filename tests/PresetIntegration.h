@@ -34,6 +34,7 @@ inline int checkPresets(ccd::Processor& p,juce::File temp){
         return i;
     };
     for(auto kind:{"machine","kit","sound","fx","mod","pattern","snapshot"}){
+        std::cout<<"Preset "<<kind<<std::endl;
         String type(kind);
         p.loadDevice(fr);bank.init();
         p.settings.pads[36].gain=.625f;
@@ -107,6 +108,21 @@ inline int checkPresets(ccd::Processor& p,juce::File temp){
     p.setStateInformation(mixState.getData(),(int)mixState.getSize());
     if(bank.amount()!=.5f||std::abs(p.settings.pads[36].tune+2)>1e-5f)return fail(104,"amount recall");
     bank.setAmount(1.f);if(p.settings.pads[36].tune!=2)return fail(105,"amount target recall");
+    // A user override fixes only that parameter, including after reload.
+    p.settings.pads[36].decayMs=415;
+    p.settings.pads[36].pan=.25f;
+    p.settings.pads[36].reverse=true;
+    p.commit();
+    for(float a:{0.f,.5f,1.f}){
+        bank.setAmount(a);const auto& pad=p.settings.pads[36];
+        if(pad.decayMs!=415||pad.pan!=.25f||!pad.reverse||pad.tune!=-6.f+8.f*a)return fail(146,"override");
+    }
+    p.settings.pads[36].tune=7;p.commit();
+    MemoryBlock pinned;p.getStateInformation(pinned);
+    p.setStateInformation(pinned.getData(),int(pinned.getSize()));
+    bank.setAmount(0);
+    if(p.settings.pads[36].tune!=7||p.settings.pads[36].decayMs!=415)return fail(147,"persistent override");
+    p.setStateInformation(mixState.getData(),(int)mixState.getSize());
     bank.recall(false);if(p.settings.pads[36].tune!=-6)return fail(31,"A recall");
     bank.recall(true);if(p.settings.pads[36].tune!=2)return fail(32,"B recall");
     bank.morph(.5f);

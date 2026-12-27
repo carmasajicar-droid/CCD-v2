@@ -7,16 +7,16 @@ namespace ccd {
 namespace {
 constexpr int rim=88,snap=89,perc=90,other=91,pitched=92;
 constexpr const char* names[]={
-    "Высокий резонанс","Шлепок","Скретч вперёд","Скретч назад","Палочки","Щелчок","Метроном","Звонок метронома",
-    "Бочка 2","Бочка 1","Боковой удар","Малый","Хлопок","Электронный малый",
-    "Напольный том низ.","Закрытый хэт","Напольный том выс.","Хэт педалью","Том низкий","Открытый хэт",
-    "Том средне-низкий","Том средне-высокий","Крэш 1","Том высокий","Райд 1","Чайна","Купол райда",
-    "Бубен","Сплэш","Ковбелл","Крэш 2","Вибраслэп","Райд 2","Бонго высокий","Бонго низкий",
-    "Конга закрытая","Конга открытая","Конга низкая","Тимбал высокий","Тимбал низкий",
-    "Агого высокий","Агого низкий","Кабаса","Маракасы","Свисток короткий","Свисток длинный",
-    "Гуиро короткий","Гуиро длинный","Клавес","Коробочка выс.","Коробочка низ.","Куика закрытая",
-    "Куика открытая","Треугольник закр.","Треугольник откр.","Шейкер","Бубенцы","Колокольчики",
-    "Кастаньеты","Сурдо закрытый","Сурдо открытый","Обод","Щелчок пальцами","Перкуссия","Прочее","Мелодический"
+    "High Q","Slap","Scratch Push","Scratch Pull","Sticks","Snap","Metronome Click","Metronome Bell",
+    "Kick 2","Kick 1","Side Stick","Snare","Clap","Electronic Snare",
+    "Low Floor Tom","Closed Hi-Hat","High Floor Tom","Pedal Hi-Hat","Low Tom","Open Hi-Hat",
+    "Low Mid Tom","High Mid Tom","Crash 1","High Tom","Ride 1","China Cymbal","Ride Bell",
+    "Tambourine","Splash","Cowbell","Crash 2","Vibraslap","Ride 2","High Bongo","Low Bongo",
+    "Mute High Conga","Open High Conga","Low Conga","High Timbale","Low Timbale",
+    "High Agogo","Low Agogo","Cabasa","Maracas","Short Whistle","Long Whistle",
+    "Short Guiro","Long Guiro","Claves","High Wood Block","Low Wood Block","Mute Cuica",
+    "Open Cuica","Mute Triangle","Open Triangle","Shaker","Jingle Bells","Bell Tree",
+    "Castanets","Mute Surdo","Open Surdo","Rimshot","Finger Snap","Percussion","Other","Melodic"
 };
 static_assert(std::size(names)==pitched-27+1);
 constexpr int toms[]={41,43,45,47,48,50};
@@ -169,13 +169,13 @@ RoleTable resolveRoles(const RoleConfig& c,const std::array<int,128>& pick){
     return table;
 }
 String roleWarning(const RoleRoute& route){
-    if(!valid(route.role))return String::fromUTF8("Нота вне карты");
+    if(!valid(route.role))return String::fromUTF8("Unmapped Note");
     if(route.used==route.role&&route.pad>=0)return {};
-    String msg=String::fromUTF8("Нет «")+roleName(route.role)+String::fromUTF8("»");
-    if(route.pad<0)return msg+String::fromUTF8(" · не назначено");
+    String msg=String::fromUTF8("Missing “")+roleName(route.role)+String::fromUTF8("”");
+    if(route.pad<0)return msg+String::fromUTF8(" · Unassigned");
     msg+=String::fromUTF8(" → ")+roleName(route.used);
-    if(route.gain<1)msg+=String::fromUTF8(" (тише)");
-    if(route.semitones!=0)msg+=(route.semitones>0?" (+":" (")+String(route.semitones,1)+String::fromUTF8(" пт.)");
+    if(route.gain<1)msg+=String::fromUTF8(" (softer)");
+    if(route.semitones!=0)msg+=(route.semitones>0?" (+":" (")+String(route.semitones,1)+String::fromUTF8(" st)");
     return msg;
 }
 }

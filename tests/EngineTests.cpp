@@ -104,6 +104,22 @@ TEST_F(Playback, PinnedBudgetFallsBackAndRecovers){
     EXPECT_EQ(engine.cacheBytes(),fixed);
 }
 
+TEST_F(Playback, DecaySlopeRetriggerAndAutomation){
+    settings.pads[36].decayMs=10;
+    kit.pads[36]={engine.load(sound,64,false)};
+    engine.trigger(36,1,kit,settings);
+    engine.render(pads,0,481,settings);
+    EXPECT_FLOAT_EQ(pads.getSample(72,0),value(0));
+    EXPECT_NEAR(pads.getSample(72,480)/value(480),.001,1e-6);
+    settings.pads[36].decayMs=0;
+    engine.render(pads,481,31,settings);
+    EXPECT_NEAR(pads.getSample(72,481)/value(481),pads.getSample(72,480)/value(480),.00002);
+    pads.clear();
+    engine.trigger(36,1,kit,settings);
+    engine.render(pads,0,128,settings);
+    EXPECT_NEAR(pads.getSample(72,0)/value(0),1.001,.00002);
+}
+
 TEST_F(Playback, KitSwitchLeavesOneShotsPlaying){
     auto sample=engine.load(sound,64,false);
     ASSERT_TRUE(sample);
@@ -217,3 +233,8 @@ TEST_F(Playback, LegacyPCM16StreamPastPreload){
 }
 }
 
+
+#include <numeric>
+namespace {
+#include "Perf.inc"
+}

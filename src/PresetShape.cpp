@@ -57,7 +57,7 @@ var savePad(const Pad& p,const Strip& s){
     auto v=saveBus(p);
     put(v,"feel",feelToVar(p.feel));
     put(v,"tune",p.tune);put(v,"start",p.start);put(v,"end",p.end);
-    put(v,"fadeIn",p.fadeIn);put(v,"fadeOut",p.fadeOut);
+    put(v,"fadeIn",p.fadeIn);put(v,"fadeOut",p.fadeOut);put(v,"decayMs",p.decayMs);
     put(v,"reverse",p.reverse);put(v,"mode",p.mode);
     put(v,"root",p.root);put(v,"choke",p.choke);put(v,"bus",p.bus);
     put(v,"strip",stripToVar(s));
@@ -86,6 +86,8 @@ void loadStrip(Strip& s,const var& v,int sections){
         if(v["order"].isArray())s.order=src.order;
         s.send2=number(v["send2"],s.send2,0,1);
         s.delayMs=number(v["delayMs"],s.delayMs,5,1000);
+        s.delaySync=src.delaySync;s.diffuse=src.diffuse;
+        s.matchComp=src.matchComp;s.matchSat=src.matchSat;
         s.feedback=number(v["feedback"],s.feedback,0,.95f);
         s.roomSize=number(v["roomSize"],s.roomSize,0,1);
         s.width=src.width;s.trim=src.trim;
@@ -108,7 +110,7 @@ void loadPad(Pad& p,Strip& s,const var& v,int sections){
         p.end=number(v["end"],p.end,.001f,1);
         p.end=std::clamp(p.end,p.start+.001f,1.f);
         p.fadeIn=number(v["fadeIn"],p.fadeIn,0,1000);
-        p.fadeOut=number(v["fadeOut"],p.fadeOut,0,3000);
+        p.fadeOut=number(v["fadeOut"],p.fadeOut,0,3000);p.decayMs=number(v["decayMs"],0,0,8000);
         p.mode=(int)number(v["mode"],(float)p.mode,0,2);
         p.reverse=flag(v["reverse"],p.reverse);
     }
@@ -163,6 +165,7 @@ struct Blend {
             o.feel=expression(a.feel,b.feel);
             o.tune=mix(a.tune,b.tune);o.start=mix(a.start,b.start);o.end=mix(a.end,b.end);
             o.fadeIn=mix(a.fadeIn,b.fadeIn);o.fadeOut=mix(a.fadeOut,b.fadeOut);
+            o.decayMs=mix(a.decayMs,b.decayMs);
             o.mode=pick.mode;o.reverse=pick.reverse;
         }
     }
@@ -180,6 +183,8 @@ struct Blend {
         }
         if(mask&effects){
             o.order=pick.order;
+            o.delaySync=pick.delaySync;o.diffuse=pick.diffuse;
+            o.matchComp=pick.matchComp;o.matchSat=pick.matchSat;
             o.width=mix(a.width,b.width);o.trim=mix(a.trim,b.trim);
             o.ping=mix(a.ping,b.ping);o.sweep=mix(a.sweep,b.sweep);
             o.gateMs=mix(a.gateMs,b.gateMs);
@@ -205,7 +210,7 @@ struct Blend {
         if(mask&effects)o.keepTails=t<.5f?a.keepTails:b.keepTails;
         if(mask&mod){
             o.attackMs=mix(a.attackMs,b.attackMs);o.decayMs=mix(a.decayMs,b.decayMs);
-            o.lfoHz=frequency(a.lfoHz,b.lfoHz);
+            o.lfoHz=frequency(a.lfoHz,b.lfoHz);o.lfoSync=t<.5f?a.lfoSync:b.lfoSync;
             for(int i=0;i<8;i++)o.macros[i]=mix(a.macros[i],b.macros[i]);
         }
     }
@@ -228,7 +233,7 @@ var feelToVar(const Expression& e){
 }
 Expression feelFromVar(const var& v){return readFeel(v,{});}
 
-var captureShape(const Settings& settings,const Sounds& sounds,int selected){
+var captureShape(const Settings& settings,const Sounds& sounds,int selected,const var& prior){
     var doc=object(),categories=object();
     if(selected>=0){
         if(selected>=128||!present(sounds[selected]))return doc;
@@ -242,16 +247,23 @@ var captureShape(const Settings& settings,const Sounds& sounds,int selected){
     put(doc,"buses",buses);
     put(doc,"default",savePad(Pad{},Strip{}));
     StringArray edited;
+    // Endpoints may refer to different kits. Retain the inactive endpoint's
+    // original note rows when re-encoding a manual override.
+    std::array<bool,128> retained{};
+    if(auto* pads=prior["pads"].getArray())for(const auto& item:*pads){
+        const int n=item["note"];
+        if(isPositiveAndBelow(n,128))retained[n]=true;
+    }
     for(int i=0;i<128;i++){
-        if(!present(sounds[i]))continue;
+        if(!present(sounds[i])&&!retained[i]&&settings.rack.pad[i]==Strip{})continue;
         auto& p=settings.pads[i];
         auto& st=settings.rack.pad[i];
         auto v=savePad(p,st);
         auto category=group(sounds[i].category);
         // Prefer an edited representative to an untouched alternative on another note.
-        bool changed=p.tune!=0||p.start!=0||p.end!=1||p.fadeIn!=0||p.fadeOut!=0||
+        bool changed=p.tune!=0||p.start!=0||p.end!=1||p.fadeIn!=0||p.fadeOut!=0||p.decayMs!=0||
                      p.reverse||p.mode!=0||p.send!=0||p.feel!=Expression{}||st!=Strip{};
-        if(!categories.hasProperty(category)||(!edited.contains(category)&&changed)){
+        if(present(sounds[i])&&(!categories.hasProperty(category)||(!edited.contains(category)&&changed))){
             put(categories,category,v);
             if(changed)edited.add(category);
         }
@@ -330,6 +342,69 @@ void morphShape(Settings& out,const Settings& a,const Settings& b,float mix,int 
     }
     for(int i=0;i<6;++i)blend.channel(out.buses[i],a.buses[i],b.buses[i]);
     blend.rack(out.rack,a.rack,b.rack);
+}
+bool pinShapeEdits(Settings& a,Settings& b,const Settings& before,const Settings& now){
+    bool changed=false;
+    auto pin=[&](auto& l,auto& r,const auto& old,const auto& value){
+        if(old!=value){l=r=value;changed=true;}
+    };
+    auto fields=[&](auto& l,auto& r,const auto& old,const auto& value,auto... member){
+        (pin(l.*member,r.*member,old.*member,value.*member),...);
+    };
+    auto array=[&](auto& l,auto& r,const auto& old,const auto& value){
+        for(size_t i=0;i<value.size();++i)pin(l[i],r[i],old[i],value[i]);
+    };
+    auto channel=[&](Bus& l,Bus& r,const Bus& old,const Bus& value){
+        fields(l,r,old,value,&Bus::gain,&Bus::pan,&Bus::send,&Bus::output,&Bus::mute,&Bus::solo);
+    };
+    auto strip=[&](Strip& l,Strip& r,const Strip& old,const Strip& value){
+        if(old==value)return;
+        fields(l,r,old,value,&Strip::delaySync,&Strip::diffuse,&Strip::matchComp,&Strip::matchSat);
+        fields(l,r,old,value,&Strip::parallel,&Strip::order,&Strip::send2,&Strip::delayMs,
+            &Strip::feedback,&Strip::roomSize,&Strip::width,&Strip::ping,&Strip::gateMs,&Strip::sweep,&Strip::trim);
+        array(l.fx,r.fx,old.fx,value.fx);
+        array(l.wet,r.wet,old.wet,value.wet);
+        // A route may change destination through zero, so pin the route as a unit.
+        array(l.mods,r.mods,old.mods,value.mods);
+        for(int i=0;i<2;++i)fields(l.filters[i],r.filters[i],old.filters[i],value.filters[i],
+            &FilterParams::type,&FilterParams::hz,&FilterParams::q);
+    };
+    fields(a,b,before,now,&Settings::master,&Settings::voices);
+    for(size_t i=0;i<now.pads.size();++i){
+        auto& l=a.pads[i];auto& r=b.pads[i];
+        const auto& old=before.pads[i];const auto& value=now.pads[i];
+        channel(l,r,old,value);
+        fields(l,r,old,value,&Pad::tune,&Pad::fadeIn,&Pad::fadeOut,&Pad::decayMs,&Pad::reverse,&Pad::choke,&Pad::mode,&Pad::bus,&Pad::root);
+        if(old.start!=value.start||old.end!=value.end){
+            // A valid source region must remain ordered throughout the sweep.
+            l.start=r.start=value.start;l.end=r.end=value.end;changed=true;
+        }
+        auto& x=l.feel;auto& y=r.feel;const auto& f=old.feel;const auto& g=value.feel;
+        if(f!=g){
+            fields(x,y,f,g,&Expression::curve,&Expression::outputDb,&Expression::lowpass,&Expression::tilt,
+                &Expression::transient,&Expression::bits,&Expression::drive,&Expression::rateHz,&Expression::dacHz);
+            array(x.stageWet,y.stageWet,f.stageWet,g.stageWet);
+            // The intensity of a disabled endpoint is implicitly zero.
+            if(f.human!=g.human||f.cents!=g.cents||f.levelDb!=g.levelDb||f.offsetMs!=g.offsetMs){
+                x.human=y.human=g.human;x.cents=y.cents=g.cents;
+                x.levelDb=y.levelDb=g.levelDb;x.offsetMs=y.offsetMs=g.offsetMs;changed=true;
+            }
+            if(f.hardware!=g.hardware||f.wet!=g.wet){
+                x.hardware=y.hardware=g.hardware;x.wet=y.wet=g.wet;changed=true;
+            }
+        }
+        strip(a.rack.pad[i],b.rack.pad[i],before.rack.pad[i],now.rack.pad[i]);
+    }
+    auto& l=a.rack;auto& r=b.rack;const auto& old=before.rack;const auto& value=now.rack;
+    for(size_t i=0;i<now.buses.size();++i){
+        channel(a.buses[i],b.buses[i],before.buses[i],now.buses[i]);
+        strip(l.bus[i],r.bus[i],old.bus[i],value.bus[i]);
+    }
+    for(size_t i=0;i<value.returns.size();++i)strip(l.returns[i],r.returns[i],old.returns[i],value.returns[i]);
+    strip(l.master,r.master,old.master,value.master);
+    fields(l,r,old,value,&RackParams::attackMs,&RackParams::decayMs,&RackParams::lfoHz,&RackParams::keepTails,&RackParams::lfoSync);
+    array(l.macros,r.macros,old.macros,value.macros);
+    return changed;
 }
 void randomShape(Settings& settings,const Sounds& sounds,float amount,int sections){
     if(!std::isfinite(amount)||amount<=0)return;

@@ -10,6 +10,9 @@ struct PresetInfo {
     bool favourite=false, factory=false;
     File file;
     var doc;
+    String displayName() const;
+    String displayTags() const;
+    String displayDescription() const;
 };
 
 class PresetStore {

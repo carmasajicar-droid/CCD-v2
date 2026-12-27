@@ -81,6 +81,38 @@ TEST_F(BeatsTest,ExportMatchesDeterministicProbability){
     }
     EXPECT_TRUE(tempo);EXPECT_EQ(count,expected.size());EXPECT_EQ(balance,0);
 }
+TEST_F(BeatsTest,IndependentPeriodAndSignedShiftAcrossLoop){
+    auto pat=JSON::parse(R"({"steps":32,"lanes":[
+        {"note":36,"velocity":[100],"period":3,"shift":1},
+        {"note":38,"velocity":[93],"period":4,"shift":-1}]})");
+    ASSERT_TRUE(beats.compile(pat,pads));
+    render(6000*7,0);
+    EXPECT_EQ(onsets(),(std::vector<int>{6000,18000,24000}));
+    render(6000*4,8); // absolute steps 32..35, hits at 34 and 35
+    EXPECT_EQ(onsets(),(std::vector<int>{12000,18000}));
+    EXPECT_EQ(beats.cursor(8.25),1);
+}
+TEST_F(BeatsTest,ChainJsonSeekAndExport){
+    auto pat=JSON::parse(R"({"steps":32,"lanes":[{"note":36,"velocity":[100]}],
+        "chain":[{"steps":64,"lanes":[{"note":38,"velocity":[102],"period":16}]},
+                 {"steps":16,"lanes":[{"note":42,"velocity":[92]}]}]})");
+    ASSERT_TRUE(beats.compile(JSON::parse(JSON::toString(pat)),pads));
+    render(96000,4);EXPECT_EQ(onsets().size(),0u);
+    render(128,8);ASSERT_EQ(onsets().size(),1u);EXPECT_EQ((*midi.begin()).getMessage().getNoteNumber(),38);
+    render(128,24);ASSERT_EQ(onsets().size(),1u);EXPECT_EQ(beats.cursor(24),96);
+    render(128,28);ASSERT_EQ(onsets().size(),1u);EXPECT_EQ(beats.cursor(28),0);
+    auto dest=File::createTempFile(".mid");
+    ASSERT_TRUE(beats.exportMidi(dest,8).wasOk());
+    MidiFile file;{FileInputStream in(dest);ASSERT_TRUE(file.readFrom(in));}
+    dest.deleteFile();
+    std::vector<int> notes;
+    for(auto x:*file.getTrack(0))if(x->message.isNoteOn())notes.push_back(x->message.getNoteNumber());
+    EXPECT_EQ(notes,(std::vector<int>{36,38,38,38,38,42,36}));
+    render(128,0,false);
+    auto tail=pat["chain"];tail.getArray()->swap(0,1);
+    ASSERT_TRUE(beats.compile(pat,pads));render(6000,8);
+    ASSERT_EQ(onsets().size(),1u);EXPECT_EQ((*midi.begin()).getMessage().getNoteNumber(),42);
+}
 TEST_F(BeatsTest,ConcurrentPublication){
     auto a=JSON::parse(R"({"lanes":[{"note":36,"velocity":[100]}]})");
     auto b=JSON::parse(R"({"lanes":[{"note":38,"velocity":[84]}]})");

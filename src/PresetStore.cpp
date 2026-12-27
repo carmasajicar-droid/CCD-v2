@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include "FactoryLabels.inc"
 
 namespace ccd {
 namespace {
@@ -82,8 +83,8 @@ var read(File f){
 }
 Result write(File f,const var& v){
     auto text=encode(v);
-    if(text.getNumBytesAsUTF8()>singleLimit)return fail("Слишком большой пресет");
-    if(f.isSymbolicLink()||!f.replaceWithText(text))return fail("Не удалось записать файл");
+    if(text.getNumBytesAsUTF8()>singleLimit)return fail("Preset is too large");
+    if(f.isSymbolicLink()||!f.replaceWithText(text))return fail("Could not write file");
     return Result::ok();
 }
 File meta(File root){return root.getChildFile(".ccd-meta");}
@@ -114,17 +115,17 @@ PresetStore::PresetStore(File factory,File user):factoryRoot(factory){
 bool PresetStore::valid(int i)const{return isPositiveAndBelow(i,(int)items.size());}
 Result PresetStore::setRoot(File folder){
     if(preferences!=File()&&!paths::userFolder(folder))
-        return fail("Выберите подпапку в %APPDATA%\\CCD_v2");
-    if(!validRoot(folder,factoryRoot))return fail("Выберите отдельную пользовательскую папку");
+        return fail("Select a subfolder in %APPDATA%\\CCD_v2");
+    if(!validRoot(folder,factoryRoot))return fail("Choose a dedicated user folder");
     auto result=folder.createDirectory();if(result.failed())return result;
     if(preferences!=File()&&(!preferences.getParentDirectory().createDirectory()||
-       !preferences.replaceWithText(folder.getFullPathName())))return fail("Не удалось сохранить путь");
+       !preferences.replaceWithText(folder.getFullPathName())))return fail("Could not save folder path");
     root=folder;refresh();return Result::ok();
 }
 Result PresetStore::migrate(var& v){
-    if(!v.isObject()||!finite(v))return fail("Повреждён JSON пресета");
+    if(!v.isObject()||!finite(v))return fail("Invalid preset JSON");
     int version=(int)v.getProperty("schema",v.getProperty("version",1));
-    if(version!=1&&version!=2)return fail("Неизвестная версия пресета");
+    if(version!=1&&version!=2)return fail("Unsupported preset version");
     if(version==1){
         if(!v["data"].isObject())put(v,"data",v.getProperty("payload",v["state"]));
         if(!v["type"].isString())put(v,"type",v["kind"]);
@@ -137,16 +138,16 @@ Result PresetStore::migrate(var& v){
     }
     auto name=v["name"].toString().trim(),type=v["type"].toString().toLowerCase();
     if(!v["name"].isString()||name.isEmpty()||name.length()>180||!kinds.contains(type)||!v["data"].isObject())
-        return fail("Нужны имя, тип и данные пресета");
+        return fail("Preset name, type and data are required");
     for(auto k:{"tags","folder","author","description","id","date"}){
         if(v[k].isVoid())put(v,k,"");
-        if(!v[k].isString()||v[k].toString().length()>8192)return fail("Некорректные поля пресета");
+        if(!v[k].isString()||v[k].toString().length()>8192)return fail("Invalid preset fields");
     }
-    if(!allowedFolder(v["folder"].toString()))return fail("Недопустимый путь папки");
+    if(!allowedFolder(v["folder"].toString()))return fail("Invalid folder path");
     auto id=v["id"].toString();
     if(id.isEmpty())id="legacy-"+String::toHexString((type+name+v["folder"].toString()).hashCode64());
     if(id.length()>128||!id.containsOnly("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."))
-        return fail("Некорректный идентификатор");
+        return fail("Invalid ID");
     put(v,"schema",2);put(v,"name",name);put(v,"type",type);put(v,"id",id);
     return Result::ok();
 }
@@ -186,20 +187,20 @@ Result PresetStore::save(var doc,File existing){
     doc=doc.clone();
     if(doc.isObject()&&doc["id"].toString().isEmpty())put(doc,"id",uid());
     auto check=migrate(doc);if(check.failed())return check;
-    if(!validRoot(root,factoryRoot))return fail("Не выбрана папка пресетов");
+    if(!validRoot(root,factoryRoot))return fail("Select a preset folder");
     File target=existing;
     if(existing!=File()){
         auto it=std::find_if(items.begin(),items.end(),[&](auto& p){return !p.factory&&p.file==existing;});
-        if(it==items.end()||!cleanPath(existing,root)||!existing.existsAsFile())return fail("Сохраните как новый пресет");
+        if(it==items.end()||!cleanPath(existing,root)||!existing.existsAsFile())return fail("Save as a new preset");
         auto old=read(existing);
-        if(migrate(old).failed()||old["id"].toString()!=it->id)return fail("Файл изменён извне");
+        if(migrate(old).failed()||old["id"].toString()!=it->id)return fail("File changed on disk");
         put(doc,"id",it->id);
     }else{
         auto id=doc["id"].toString();
         for(auto& p:items)if(p.id==id){put(doc,"id",uid());break;}
         auto folder=doc["folder"].toString();
         auto parent=folder.isEmpty()?root:root.getChildFile(folder);
-        if(!cleanPath(parent,root))return fail("Некорректная папка");
+        if(!cleanPath(parent,root))return fail("Invalid folder");
         auto ok=parent.createDirectory();if(ok.failed())return ok;
         target=parent.getChildFile(uid()+".json");
     }
@@ -207,26 +208,26 @@ Result PresetStore::save(var doc,File existing){
     auto status=write(target,doc);if(status.wasOk())refresh();return status;
 }
 Result PresetStore::rename(int i,String name){
-    if(!valid(i)||items[i].factory)return fail("Переименовать можно только собственный пресет");
+    if(!valid(i)||items[i].factory)return fail("Only user presets can be renamed");
     auto doc=items[i].doc.clone();put(doc,"name",name);
     return save(doc,items[i].file);
 }
 Result PresetStore::duplicate(int i){
-    if(!valid(i))return fail("Выберите пресет");
+    if(!valid(i))return fail("Select a preset");
     auto doc=items[i].doc.clone();put(doc,"id",uid());
-    auto base=items[i].name+String::fromUTF8(" — копия"),n=base;
+    auto base=items[i].displayName()+String::fromUTF8(" — Copy"),n=base;
     for(int count=2;std::any_of(items.begin(),items.end(),[&](auto& p){return p.name==n;});++count)n=base+" "+String(count);
     put(doc,"name",n);return save(doc);
 }
 Result PresetStore::remove(int i){
-    if(!valid(i)||items[i].factory||!cleanPath(items[i].file,root))return fail("Нельзя удалить этот пресет");
+    if(!valid(i)||items[i].factory||!cleanPath(items[i].file,root))return fail("Cannot delete this preset");
     auto current=read(items[i].file);
-    if(migrate(current).failed()||current["id"].toString()!=items[i].id)return fail("Файл изменён извне");
-    if(!items[i].file.moveToTrash())return fail("Не удалось перенести файл в корзину");
+    if(migrate(current).failed()||current["id"].toString()!=items[i].id)return fail("File changed on disk");
+    if(!items[i].file.moveToTrash())return fail("Could not move file to Recycle Bin");
     refresh();return Result::ok();
 }
 Result PresetStore::rate(int i,int stars,bool favourite){
-    if(!valid(i)||!validRoot(root,factoryRoot))return fail("Выберите пресет");
+    if(!valid(i)||!validRoot(root,factoryRoot))return fail("Select a preset");
     auto m=metadata(root),flags=object();
     put(flags,"rating",jlimit(0,5,stars));put(flags,"favourite",favourite);
     put(m,keyFor(items[i]),flags);auto status=write(meta(root),m);
@@ -234,7 +235,7 @@ Result PresetStore::rate(int i,int stars,bool favourite){
     return status;
 }
 Result PresetStore::setVocabulary(StringArray words){
-    if(!validRoot(root,factoryRoot))return fail("Не выбрана папка пресетов");
+    if(!validRoot(root,factoryRoot))return fail("Select a preset folder");
     auto m=metadata(root);words=uniqueTags(words);
     Array<var> values;for(auto& t:words)values.add(t);
     put(m,"vocabulary",values);auto status=write(meta(root),m);
@@ -242,7 +243,7 @@ Result PresetStore::setVocabulary(StringArray words){
     return status;
 }
 Result PresetStore::addBatch(std::vector<var>& docs){
-    if(!validRoot(root,factoryRoot)||docs.empty())return fail("В файле нет пресетов");
+    if(!validRoot(root,factoryRoot)||docs.empty())return fail("No presets found in file");
     std::set<String> ids;
     for(auto& p:items)ids.insert(p.id);
     std::vector<File> destinations;
@@ -251,7 +252,7 @@ Result PresetStore::addBatch(std::vector<var>& docs){
         if(!ids.insert(doc["id"].toString()).second)put(doc,"id",uid());
         auto folder=doc["folder"].toString();
         auto parent=folder.isEmpty()?root:root.getChildFile(folder);
-        if(!cleanPath(parent,root))return fail("Недопустимый путь");
+        if(!cleanPath(parent,root))return fail("Invalid path");
         destinations.push_back(parent.getChildFile(uid()+".json"));
     }
     for(size_t n=0;n<docs.size();++n){
@@ -266,54 +267,54 @@ Result PresetStore::addBatch(std::vector<var>& docs){
     refresh();return Result::ok();
 }
 Result PresetStore::importFile(File f){
-    if(!f.existsAsFile()||f.getSize()>bundleLimit)return fail("Недоступный или слишком большой файл");
+    if(!f.existsAsFile()||f.getSize()>bundleLimit)return fail("File unavailable or too large");
     std::vector<var> docs;
     if(f.hasFileExtension("json"))docs.push_back(read(f));
     else if(f.hasFileExtension("zip")){
         ZipFile archive(f);
-        if(archive.getNumEntries()>4096)return fail("В архиве слишком много файлов");
+        if(archive.getNumEntries()>4096)return fail("Too many files in archive");
         int64 total=0;
         for(int i=0;i<archive.getNumEntries();++i){
             auto e=archive.getEntry(i);
             if(!e||e->isSymbolicLink||e->uncompressedSize<0||e->uncompressedSize>singleLimit||
-               (total+=e->uncompressedSize)>bundleLimit)return fail("Недопустимый размер или ссылка в архиве");
+               (total+=e->uncompressedSize)>bundleLimit)return fail("Invalid archive entry size or link");
             auto name=e->filename;
             if(name.endsWithChar('/')&&allowedFolder(name.dropLastCharacters(1)))continue;
-            if(!allowedFolder(name)||!name.endsWithIgnoreCase(".json"))return fail("Ожидался архив JSON без внешних путей");
+            if(!allowedFolder(name)||!name.endsWithIgnoreCase(".json"))return fail("Expected a JSON archive with no external paths");
             std::unique_ptr<InputStream> input(archive.createStreamForEntry(i));
             MemoryBlock bytes;
             if(!input||input->readIntoMemoryBlock(bytes,(int)e->uncompressedSize+1)!=e->uncompressedSize)
-                return fail("Неполный файл в архиве");
+                return fail("Incomplete file in archive");
             docs.push_back(parseText(String::fromUTF8(bytes.begin(),(int)bytes.getSize())));
         }
-    }else return fail("Выберите JSON или ZIP");
+    }else return fail("Select a JSON or ZIP file");
     return addBatch(docs);
 }
 Result PresetStore::canExport(File f,const String& ext) const{
     if(!paths::exportAllowed(f)||!f.hasFileExtension(ext)||inside(f,factoryRoot)||f.isSymbolicLink())
-        return fail("Выберите файл вне фабричной библиотеки с подходящим расширением");
+        return fail("Choose a file outside the factory library with a valid extension");
     if(ext=="json"&&inside(f,root))
-        return fail("Для записи внутри библиотеки используйте «Сохранить как»");
+        return fail("Use Save As to save to the library");
     return Result::ok();
 }
 Result PresetStore::exportFile(int i,File f){
-    if(!valid(i))return fail("Выберите пресет");
+    if(!valid(i))return fail("Select a preset");
     auto result=canExport(f,"json");if(result.failed())return result;
     return write(f,items[i].doc);
 }
 Result PresetStore::exportZip(File f){
     auto check=canExport(f,"zip");if(check.failed())return check;
-    if(items.empty()||items.size()>4096)return fail("Для архива необходимо от 1 до 4096 пресетов");
+    if(items.empty()||items.size()>4096)return fail("Select 1–4096 presets to archive");
     ZipFile::Builder zip;
     int64 total=0;
     for(auto& p:items){
         auto text=encode(p.doc);auto bytes=text.getNumBytesAsUTF8();
-        if(bytes>singleLimit||(total+=(int64)bytes)>bundleLimit)return fail("Слишком большой архив");
+        if(bytes>singleLimit||(total+=(int64)bytes)>bundleLimit)return fail("Archive is too large");
         zip.addEntry(new MemoryInputStream(text.toRawUTF8(),bytes,true),6,
                      p.type+"/"+File::createLegalFileName(p.name).substring(0,60)+"-"+uid().substring(0,8)+".json",Time::getCurrentTime());
     }
     MemoryOutputStream out;
-    if(!zip.writeToStream(out,nullptr)||!f.replaceWithData(out.getData(),out.getDataSize()))return fail("Не удалось записать ZIP");
+    if(!zip.writeToStream(out,nullptr)||!f.replaceWithData(out.getData(),out.getDataSize()))return fail("Could not write ZIP file");
     return Result::ok();
 }
 }

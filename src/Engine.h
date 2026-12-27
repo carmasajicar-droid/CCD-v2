@@ -28,7 +28,14 @@ public:
     void releaseHeld();
     void render(juce::AudioBuffer<float>& pads, int start, int length, const Settings&, std::bitset<128>* active = nullptr);
     void stop();
+   #if CCD_ENGINE_TEST
+    bool referenceFilter=false;
+    static bool isStream(const SamplePtr&);
+   #endif
+    void audition(const SamplePtr&);
+    void mixPreview(juce::AudioBuffer<float>&,int length,float target);
 private:
+    void renderVoices(juce::AudioBuffer<float>&,int,int,std::bitset<128>*,const Settings*);
     bool reserve(juce::int64);
     struct Impl;
     std::unique_ptr<Impl> impl;

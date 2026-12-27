@@ -1,11 +1,11 @@
-param([switch]$Installed)
+param([switch]$Installed,[string]$LegacyPlugin)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $build = Join-Path $PSScriptRoot 'build-v2'
 $testDir = Join-Path $build ("Check-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $testDir | Out-Null
 $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($testDir).ShortPath
-$original = Join-Path $env:CommonProgramFiles 'VST3\CCD.vst3'
+$original = if ($LegacyPlugin) { (Resolve-Path -LiteralPath $LegacyPlugin).Path } else { Join-Path $env:CommonProgramFiles 'VST3\CCD.vst3' }
 $plugin = Join-Path $build 'CCDv2_artefacts\Release\VST3\CCD v2.vst3'
 if ($Installed) { $plugin = Join-Path $env:CommonProgramFiles 'VST3\CCD v2.vst3' }
 function Invoke-CcdValidation([string]$binary, [string[]]$arguments) {

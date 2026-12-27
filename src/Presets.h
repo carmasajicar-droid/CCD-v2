@@ -21,7 +21,7 @@ public:
  float amount() const noexcept {return amountValue;}
  void setAmount(float);
  void amountGesture(bool);
- void renderAmount(Settings&) noexcept;
+ bool renderAmount(Settings&) noexcept;
  void writeAmount(var&) const;
  void save(String name,String type,String tags,String author,String description,String folder,int selectedPad=-1,bool overwrite=false);
  void init();
@@ -40,8 +40,8 @@ public:
  void setFollow(bool);
  void renameMacro(int index,String name);
  void result(Result);
- void tick();
- void edited();
+ void tick(bool hostEdit=false);
+ void edited(const var& project);
  void sync();
  var state()const;
  void readState(const var&);
@@ -51,6 +51,8 @@ private:
  std::unique_ptr<Point> a,b,source,target;
  AudioParameterFloat* strength=nullptr;
  int amountMask=0;
+ int pinnedDiscrete=0;
+ Settings committed;
  float amountValue=1.f;
  double amountEdited=0;
  struct Range {Settings start,end;float committed=1;int mask=0;};
@@ -61,7 +63,9 @@ private:
  void publishRange();
  void clearAmount();
  void changeAmount(float,bool);
- void readAmount(const var&);
+ void readAmount(const var&,bool restoring=false);
+ bool pinEdits();
+ void pinDiscreteEdits(const var& project);
  var amountState() const;
  std::unique_ptr<Point> endpoint() const;
  bool switchEndpoint(bool);

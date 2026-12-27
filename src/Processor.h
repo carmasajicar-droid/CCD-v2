@@ -25,11 +25,14 @@ public:
  void stopPreviewMidi();
  void setClipFolder(File);
  void armCapture(int);
+ bool localCapture() const {return wrapperType==wrapperType_Standalone;}
+ void stopCapture();
  void cancelCapture();
  bool recording()const;
  Result exportClip(File,int);
  void updateClip();
  int editClipHit(int index,const ClipHit* value);
+ int replayClipHit(bool redo);
  WetAutomation wetAutomation;
  std::atomic<double> loopPosition{-1.};
  std::atomic<double> transportTempo{108.};
@@ -71,8 +74,10 @@ public:
  void setVariants(int mode);
  void setKeyboard(bool enabled,int soundIndex=0); // loads from browsed machine
  void audition(int soundIndex);
+ std::atomic<float> previewLevel{.65f};
  void hit(int note,float velocity=1); // zero = off
  void assign(int note,int soundIndex);
+ int assignWav(int target,const String& path,bool role);
  void swapPads(int a,int b);
  void clearPad(int note);
  void commit(); // settings edited in-place
@@ -108,6 +113,8 @@ private:
  void appendClip(MidiClip,const MemoryBlock&,String,bool);
  void pollClips();
  void syncClip();
+ bool clipEditFits(int count);
+ void commitClipEdit();
  var clipState()const;
  void restoreClips(const var&);
  std::unique_ptr<Presets> bankManager;
@@ -116,6 +123,7 @@ private:
  void setDemo(bool);
  Result exportPattern(File,int);
  void sendMorph(const Settings*,const Settings*,float);
+ void reserveAmount(const RackParams*,const RackParams*);
  struct Impl;
  std::unique_ptr<Impl> impl;
  void handleAsyncUpdate() override;

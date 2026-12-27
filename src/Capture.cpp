@@ -16,8 +16,9 @@ struct Capture::Impl {
     // and may reuse it only once the UI has explicitly advanced the request.
     using Token=uint64_t;
     static_assert(std::atomic<Token>::is_always_lock_free);
-    std::atomic<Token> request{0},complete{0};
+    std::atomic<Token> request{0},complete{0},stopToken{0};
     Token current=0;
+    double localBeat=0;
     void command(int bars){
         request.store(((request.load()>>8)+1)*256+bars);
     }
@@ -35,19 +36,34 @@ Capture::Capture():impl(std::make_unique<Impl>()){}
 Capture::~Capture()=default;
 void Capture::arm(int bars){impl->command(std::clamp(bars,1,128));}
 void Capture::cancel(){impl->command(0);}
+void Capture::stop(){impl->stopToken.store(impl->request.load());}
 bool Capture::ready()const noexcept{
     auto id=impl->request.load();return (id&255)&&impl->complete.load()==id;
 }
 bool Capture::active()const noexcept{
     auto id=impl->request.load();return (id&255)&&impl->complete.load()!=id;
 }
+void Capture::processLocal(const juce::MidiBuffer& midi,const juce::MidiBuffer& livePads,
+                           int samples,double rate,double bpm,double ppq,bool backing)noexcept{
+    auto& p=*impl;
+    if(!active())return;
+    if(p.request.load()!=p.current)p.localBeat=backing?ppq:0.;
+    process(midi,samples,rate,bpm,p.localBeat,true,4.,0.,&livePads);
+    if(rate>0)p.localBeat+=samples*bpm/(60.*rate);
+}
 void Capture::process(const juce::MidiBuffer& midi,int samples,double rate,double bpm,
-                      double ppq,bool playing,double barLength,double barStart)noexcept{
+                      double ppq,bool playing,double barLength,double barStart,
+                      const juce::MidiBuffer* livePads)noexcept{
     auto& p=*impl;
     const auto id=p.request.load();
     if(!(id&255)||id==p.complete.load())return;
     if(id!=p.current){
         p.current=id;p.count=p.tempoCount=0;p.started=p.overflow=false;
+    }
+    if(id==p.stopToken.load()){
+        if(p.started)p.finish(p.expected);
+        else p.complete.store(id,std::memory_order_release);
+        return;
     }
     if(!playing||!std::isfinite(rate)||rate<1000||rate>1000000||!std::isfinite(bpm)||
         bpm<.01||bpm>2000||!std::isfinite(ppq)||std::abs(ppq)>1.e10){
@@ -73,7 +89,9 @@ void Capture::process(const juce::MidiBuffer& midi,int samples,double rate,doubl
         double now=ppq-p.start;
         p.tempo[p.tempoCount++]={now,t.seconds+(now-t.beat)*60./t.bpm,bpm};
     }
-    for(auto m:midi){
+    // Screen pads have block-start timestamps. Their preallocated buffer
+    // precedes the hardware input so no sorting or allocation is necessary.
+    for(auto* source:{livePads,&midi})if(source)for(auto m:*source){
         if(m.numBytes<3||m.samplePosition<0||m.samplePosition>=samples)continue;
         int type=m.data[0]&240;
         if(type!=144&&type!=128)continue;
@@ -88,12 +106,12 @@ void Capture::process(const juce::MidiBuffer& midi,int samples,double rate,doubl
 }
 Result Capture::take(MidiClip& dest){
     auto error=[](const char* text){return Result::fail(String::fromUTF8(text));};
-    if(!ready())return error("Запись ещё не завершена");
+    if(!ready())return error("Recording is still in progress");
     auto& p=*impl;
-    if(p.overflow){cancel();return error("Слишком много MIDI-событий в записи");}
-    if(!p.count){cancel();return error("За время записи не поступило ни одной ноты");}
+    if(p.overflow){cancel();return error("Too many MIDI events in this take");}
+    if(!p.count){cancel();return error("No notes received during recording");}
     MidiClip clip;
-    clip.name=String::fromUTF8("Запись MIDI");clip.tracks.push_back(clip.name);
+    clip.name=String::fromUTF8("MIDI Recording");clip.tracks.push_back(clip.name);
     clip.endBeat=p.end-p.start;
     int d=4;
     while(d<128&&std::abs(p.bar*d*.25-std::round(p.bar*d*.25))>1.e-6)d*=2;
@@ -113,7 +131,7 @@ Result Capture::take(MidiClip& dest){
         }
     }
     cancel();
-    if(clip.hits.empty())return error("За время записи не поступило ни одной ноты");
+    if(clip.hits.empty())return error("No notes received during recording");
     dest=std::move(clip);return Result::ok();
 }
 }

@@ -30,6 +30,19 @@ TEST_F(ClipPlayback,GridPositionAcrossPagesAndLoop){
     opts.fileTempo=true;compile();
     render(128,5.25);EXPECT_DOUBLE_EQ(player.loopPosition(),2.625);
 }
+TEST_F(ClipPlayback,ManualLoopAndEditSnapAreIndependentOfPlayback){
+    clip.hits[0].beat=13./960.;
+    EXPECT_DOUBLE_EQ(opts.snapBeat(clip.hits[0].beat),clip.hits[0].beat);
+    opts.editSnap=.25;
+    EXPECT_DOUBLE_EQ(opts.snapBeat(clip.hits[0].beat+.5),.5);
+    opts.end=4.;
+    compile();
+    EXPECT_EQ(render(96000,0),(std::vector<int>{325,12000,24000}));
+    EXPECT_EQ(render(330,4.),(std::vector<int>{325}));
+    opts.end=0;compile();
+    EXPECT_EQ(render(96000,0),(std::vector<int>{325,12000,24000,48325,60000,72000}));
+    EXPECT_DOUBLE_EQ(clip.hits[0].beat,13./960.);
+}
 TEST_F(ClipPlayback,BlockSeamAndStops){
     compile();EXPECT_EQ(render(12000,0),std::vector<int>{0});
     EXPECT_EQ(midi.getNumEvents(),2);EXPECT_EQ(midi.getLastEventTime(),6000);

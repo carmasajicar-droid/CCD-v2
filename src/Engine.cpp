@@ -8,6 +8,10 @@
 #include <numeric>
 #include <thread>
 #include <tuple>
+#include <span>
+#if JUCE_INTEL
+#include <emmintrin.h>
+#endif
 
 namespace ccd {
 using namespace juce;
@@ -47,9 +51,66 @@ struct Sinc {
         return float(value/norm);
     }
 };
+// Same normalised 64-tap kernel as Sinc, evaluated off the audio thread.
+// Two adjacent phase rows avoid rounding the playback clock to table indices.
+template<int phases> struct PhaseTable {
+    alignas(16) float taps[phases+1][half*2];
+    double cutoffStep;
+    explicit PhaseTable(const Sinc& sinc,double step):cutoffStep(step){
+        for(int p=0;p<=phases;++p){
+            double sum=0;
+            for(int j=0;j<2*half;++j){
+                const double x=std::abs(j+1-half-double(p)/phases);
+                const double u=x*Sinc::scale/step;
+                const auto k=std::min(int(u),half*Sinc::scale-1);
+                const double w=1.-x*x/(half*half);
+                const double a=(sinc.kernel[k]+(u-k)*(sinc.kernel[k+1]-sinc.kernel[k]))*w*w*w*w;
+                taps[p][j]=float(a);sum+=a;
+            }
+            for(auto& t:taps[p])t=float(t/sum);
+        }
+    }
+    float read(const float* data,double frac)const noexcept{
+        const double phase=frac*phases;
+        const int row=int(phase);
+        const float blend=float(phase-row);
+        auto a=taps[row],b=taps[row+1];
+       #if JUCE_INTEL
+        __m128 s=_mm_setzero_ps(),t=s;
+        for(int j=0;j<half*2;j+=4){
+            auto v=_mm_loadu_ps(data+j);
+            s=_mm_add_ps(s,_mm_mul_ps(v,_mm_load_ps(a+j)));
+            t=_mm_add_ps(t,_mm_mul_ps(v,_mm_load_ps(b+j)));
+        }
+        auto x=_mm_add_ps(s,_mm_mul_ps(_mm_sub_ps(t,s),_mm_set1_ps(blend)));
+        x=_mm_add_ps(x,_mm_movehl_ps(x,x));
+        return _mm_cvtss_f32(_mm_add_ss(x,_mm_shuffle_ps(x,x,1)));
+       #else
+        float s=0,t=0;
+        for(int j=0;j<half*2;++j){s+=data[j]*a[j];t+=data[j]*b[j];}
+        return s+blend*(t-s);
+       #endif
+    }
+};
+using Polyphase=PhaseTable<1024>;
+// Uniform spacing in normalised cutoff. Even keyboard pitches between
+// semitones use a continuous cutoff, with the original 64-tap window.
+struct PitchBank {
+    static constexpr int bands=256;
+    std::vector<PhaseTable<128>> tables;
+    explicit PitchBank(const Sinc& sinc){
+        tables.reserve(bands+1);
+        for(int i=0;i<=bands;++i)tables.emplace_back(sinc,double(bands)/std::max(1,i));
+    }
+    static const PitchBank& shared(const Sinc& sinc){
+        static const PitchBank bank(sinc);
+        return bank;
+    }
+};
 }
 
 struct Sample {
+    std::shared_ptr<const Polyphase> down;
     uint64 serial = 0;
     int64 frames = 0, loopBegin = 0, loopEnd = 0;
     double rate = 0;
@@ -304,7 +365,9 @@ struct Voice {
     uint64 age=0;
     double position=0,step=1,fadeIn=0,fadeOut=0;
     float level=1;
+    double envelope=1.,decayStep=1.;float decayTime=0;
     int release=0;
+    int attackLeft=0;
 };
 
 // Absolute path, mtime, length, host rate, storage mode and loop metadata.
@@ -323,8 +386,14 @@ struct Engine::Impl {
     bool offline=false;
     uint64 serial=0,tick=0;
     Sinc sinc;
+    Polyphase up{sinc,1.};
+    const PitchBank& pitchBank=PitchBank::shared(sinc);
+    std::array<std::weak_ptr<const Polyphase>,4> downTables;
     Pages pages;
     std::array<Voice,256> voices{};
+    std::array<Voice,2> preview{};
+    AudioBuffer<float> previewMix;
+    SmoothedValue<float> previewLevel;
     std::array<unsigned,128> counters{};
     uint32 random=0x5b17334e;
     uint32 humanSeed=0xa693fc25;
@@ -336,11 +405,18 @@ struct Engine::Impl {
 };
 Engine::Engine():impl(std::make_unique<Impl>()){}
 Engine::~Engine()=default;
-void Engine::prepare(double rate,int){
+#if CCD_ENGINE_TEST
+bool Engine::isStream(const SamplePtr& s){return s&&s->reader!=nullptr;}
+#endif
+void Engine::prepare(double rate,int block){
     auto& e=*impl;
     e.rate=rate>0?rate:44100.0;
     e.fade=std::max(2,int(e.rate.load()*0.004));
     for(auto& v:e.voices) v={};
+    for(auto& v:e.preview)v={};
+    e.previewMix.setSize(2,jmax(1,block));
+    e.previewLevel.reset(e.rate.load(),.01);
+    e.previewLevel.setCurrentAndTargetValue(.65f);
     e.counters.fill(0);
 }
 int64 Engine::cacheBytes() const noexcept{return poolBytes+impl->used;}
@@ -404,15 +480,37 @@ SamplePtr Engine::load(const Sound& sound,int budgetMB,bool stream){
     // Evict only idle samples before allocating. A kit still playing during
     // a switch can pin most of the budget, even for a small requested bank.
     collect();
-    const bool disk=stream || n>INT_MAX || n*ratio>INT_MAX ||
-        !reserve(std::max<int64>(1,std::llround(n*ratio))*s->channels*4);
+    const bool shortHit=n<=sourceRate && n*ratio*s->channels*4<=e.budget/128;
+    // Match the old streaming clock exactly, including its final fractional
+    // sample. Rounding frames or using i*step changes some one-shot tails.
+    const bool bake=stream&&shortHit&&host!=sourceRate;
+    int64 resident=0;
+    if(bake){
+        const auto step=sourceRate/host;
+        for(double pos=0;pos<n;pos+=step)++resident;
+    }else if(n*ratio<=INT_MAX)resident=std::max<int64>(1,std::llround(n*ratio));
+    const bool disk=(stream && !shortHit) || n>INT_MAX || n*ratio>INT_MAX ||
+        !reserve(resident*s->channels*4);
     s->rate=disk?sourceRate:host;
-    s->frames=disk?n:std::max<int64>(1,std::llround(n*ratio));
+    s->frames=disk?n:resident;
     if(sound.loopEnd>sound.loopStart && sound.loopStart>=0 && sound.loopEnd<n){
         s->loopBegin=std::llround(sound.loopStart*(s->rate/sourceRate));
         s->loopEnd=std::llround((double(sound.loopEnd)+1)*(s->rate/sourceRate));
     }
     if(disk){
+        // Cache at most four additional low-pass tables for mixed-rate banks.
+        if(sourceRate>host){
+            std::weak_ptr<const Polyphase>* empty=nullptr;
+            for(auto& slot:e.downTables){
+                if(auto t=slot.lock()){
+                    if(t->cutoffStep==sourceRate/host){s->down=t;break;}
+                }else empty=&slot;
+            }
+            if(!s->down && empty){
+                s->down=std::make_shared<Polyphase>(e.sinc,sourceRate/host);
+                *empty=s->down;
+            }
+        }
         // Keep short one-shots resident at native rate within a per-pad allowance.
         const auto first=n<=sourceRate && n*s->channels*4<=e.budget/128 &&
             reserve(n*s->channels*4)?int(n):int(std::min<int64>(n,int(sourceRate*0.2)+half));
@@ -434,6 +532,7 @@ SamplePtr Engine::load(const Sound& sound,int budgetMB,bool stream){
             const double step=sourceRate/host;
             const int chunk=std::max(1,int(8192/std::max(1.0,step)));
             AudioBuffer<float> data(s->channels,8192+2*half+2);
+            double clock[2]{};
             for(int64 pos=0;pos<s->frames;pos+=chunk){
                 auto end=std::min(s->frames,pos+chunk);
                 auto first=std::max<int64>(0,int64(pos*step)-half);
@@ -442,8 +541,8 @@ SamplePtr Engine::load(const Sound& sound,int budgetMB,bool stream){
                 for(int c=0;c<s->channels;++c){
                     auto src=data.getReadPointer(c);
                     auto dst=s->head.getWritePointer(c);
-                    for(auto i=pos;i<end;++i)
-                        dst[i]=e.sinc.interpolate(i*step,step,[&](int64 k){
+                    for(auto i=pos;i<end;++i,clock[c]+=step)
+                        dst[i]=e.sinc.interpolate(bake?clock[c]:i*step,step,[&](int64 k){
                             return k>=first && k<first+count?src[k-first]:0.f;
                         });
                 }
@@ -535,6 +634,7 @@ void Engine::trigger(int note,float velocity,const Kit& kit,const Settings& sett
     const auto pitch=jlimit(-144.,144.,double(pad.tune)+semitones+(kit.keyboard?note-pad.root:0)+deviation);
     v.step=s->rate/host*std::exp2(pitch/12.);
     v.fadeIn=pad.fadeIn*0.001*host*v.step;
+    v.attackLeft=int(std::ceil(v.fadeIn/v.step));
     v.fadeOut=pad.fadeOut*0.001*host*v.step;
     v.colour.start(feel,strength,host);
     if(s->reader){
@@ -557,15 +657,63 @@ void Engine::stop(){
         if(v.sample && !v.release) v.release=impl->fade;
 }
 
-void Engine::render(AudioBuffer<float>& pads,int start,int length,const Settings&,std::bitset<128>* active){
+void Engine::render(AudioBuffer<float>& pads,int start,int length,const Settings& settings,std::bitset<128>* active){
+    renderVoices(pads,start,length,active,&settings);
+}
+void Engine::audition(const SamplePtr& sample){
+    auto& e=*impl;
+    auto& current=e.preview[0];
+    e.preview[1]=std::move(current);
+    e.preview[1].release=e.fade;
+    current={};
+    if(!sample)return;
+    current.sample=sample;
+    current.end=sample->frames;
+    current.step=sample->rate/e.rate.load();
+    if(sample->reader)e.pages.request(sample,0);
+}
+void Engine::mixPreview(AudioBuffer<float>& output,int length,float target){
+    auto& e=*impl;
+    if(output.getNumChannels()<2||length>e.previewMix.getNumSamples()||length>output.getNumSamples())return;
+    if(!e.preview[0].sample&&!e.preview[1].sample){
+        e.previewLevel.setCurrentAndTargetValue(target);
+        return;
+    }
+    e.previewMix.clear(0,length);
+    renderVoices(e.previewMix,0,length,nullptr,nullptr);
+    e.previewLevel.setTargetValue(target);
+    for(int i=0;i<length;++i){
+        auto gain=e.previewLevel.getNextValue();
+        for(int ch=0;ch<2;ch++)output.addSample(ch,i,e.previewMix.getSample(ch,i)*gain);
+    }
+}
+void Engine::renderVoices(AudioBuffer<float>& pads,int start,int length,std::bitset<128>* active,const Settings* settings){
+    const bool monitor=!settings;
     auto& e=*impl;
     if(start<0 || length<=0 || start>pads.getNumSamples()-length) return;
-    for(auto& v:e.voices){
+    auto voices=monitor?std::span<Voice>(e.preview):std::span<Voice>(e.voices);
+    for(auto& v:voices){
         if(!v.sample || 2*v.note+1>=pads.getNumChannels()) continue;
         if(active)active->set((size_t)v.note);
         auto& s=*v.sample;
+        // Decay is time to -60 dB after attack. Change the slope, never reset
+        // a running envelope when an Amount ramp or a knob moves.
+        const float ms=monitor?0.f:settings->pads[v.note].decayMs;
+        if(ms!=v.decayTime){
+            v.decayTime=ms;
+            v.decayStep=ms>0?std::exp(-6907.755278982137/(std::max(5.f,ms)*e.rate.load())):1.;
+        }
         auto left=pads.getWritePointer(v.note*2,start);
         auto right=pads.getWritePointer(v.note*2+1,start);
+        const auto* filter=v.step<=1.?&e.up:
+            s.down && s.down->cutoffStep==v.step?s.down.get():nullptr;
+        const double cutoff=PitchBank::bands/std::max(1.,v.step);
+        const int lo=jlimit(1,PitchBank::bands-1,int(cutoff));
+        const auto weight=float(cutoff-lo);
+        bool table=filter||cutoff>=1.;
+       #if CCD_ENGINE_TEST
+        if(referenceFilter)table=false;
+       #endif
         const auto tailStart=s.frames-s.tail.getNumSamples();
         const int head=s.head.getNumSamples();
         Pages::Page* page=nullptr;
@@ -607,9 +755,29 @@ void Engine::render(AudioBuffer<float>& pads,int start,int length,const Settings
             };
             auto audio=[&](int c){
                 if(v.step==1.) return at(c,idx);
+                if(table && idx>=v.begin+half-1 && idx+half<v.end){
+                    const float* src=nullptr;
+                    const auto first=idx+1-half;
+                    if(idx+half<head)src=s.head.getReadPointer(c)+first;
+                    else if(first>=tailStart)src=s.tail.getReadPointer(c)+(first-tailStart);
+                    else if(page)src=page->data.getReadPointer(c)+(first-base+half);
+                    if(src){
+                        const auto f=v.position-idx;
+                        if(filter)return filter->read(src,f);
+                        const auto a=e.pitchBank.tables[lo].read(src,f);
+                        const auto b=e.pitchBank.tables[lo+1].read(src,f);
+                        return a+weight*(b-a);
+                    }
+                }
+                // Trim edges, missing pages or extreme ratios above 256 need exact bounds/cutoff.
                 return e.sinc.interpolate(v.position,v.step,[&](int64 k){return at(c,k);});
             };
-            auto gain=v.level;
+            auto gain=v.level*float(v.envelope);
+            if(v.attackLeft>0)--v.attackLeft;
+            else if(ms>0 && v.envelope>0.){
+                v.envelope*=v.decayStep;
+                if(v.envelope<1.e-10)v.envelope=0.;
+            }
             if(v.release) gain*=float(v.release)/e.fade;
             if(v.fadeIn>0 || v.fadeOut>0){
                 auto a=v.position-v.begin,b=std::max(0.,v.end-1-v.position);
