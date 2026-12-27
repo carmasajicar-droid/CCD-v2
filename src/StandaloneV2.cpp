@@ -2,6 +2,7 @@
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
 #include "Processor.h"
+#include "ResourceCheck.h"
 namespace {
 class StandaloneV2 final : public juce::JUCEApplication,private juce::Timer {
     int elapsed=0;
@@ -41,6 +42,14 @@ public:
     const juce::String getApplicationName() override {return "CCD v2";}
     const juce::String getApplicationVersion() override {return JucePlugin_VersionString;}
     void initialise(const juce::String& args) override {
+        if(args.trim()=="--check-ccd-resources"){
+            if(!ccd::resourceCheckRequested()){finish(78);return;}
+            auto processor=std::make_unique<ccd::Processor>();
+            std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
+            auto report=ccd::paths::profileRoot().getChildFile("result.txt");
+            finish(report.loadFileAsString().trimEnd().endsWith("PASS")?0:79);
+            return;
+        }
         bool probe=args.trim()=="--check-local-capture";
         juce::PropertiesFile::Options options;
         options.applicationName=getApplicationName();

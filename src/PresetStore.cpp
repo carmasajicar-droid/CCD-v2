@@ -1,4 +1,5 @@
 #include "PresetStore.h"
+#include <CCDFactoryData.h>
 #include "V2Paths.h"
 #include <algorithm>
 #include <cmath>
@@ -100,6 +101,25 @@ bool validRoot(File root,File factory){
     return root!=File()&&root!=root.getParentDirectory()&&!root.isSymbolicLink()&&
          !inside(root,factory)&&!inside(factory,root);
 }
+// Decode once per module, outside the audio callback. Each store gets a deep
+// copy so a modified document cannot affect another instance or a refresh.
+const std::vector<var>& embeddedPresets(){
+    static const auto docs=[]{
+        MemoryInputStream stream(CCDFactoryData::Factory_zip,CCDFactoryData::Factory_zipSize,false);
+        ZipFile archive(stream);
+        std::vector<var> result;
+        result.reserve(archive.getNumEntries());
+        for(int i=0;i<archive.getNumEntries();++i){
+            std::unique_ptr<InputStream> input(archive.createStreamForEntry(i));
+            if(!input)continue;
+            auto doc=parseText(input->readEntireStreamAsString());
+            if(PresetStore::migrate(doc).wasOk()&&archive.getEntry(i)->filename==doc["id"].toString()+".json")
+                result.push_back(std::move(doc));
+        }
+        return result;
+    }();
+    return docs;
+}
 }
 PresetStore::PresetStore(File factory,File user):factoryRoot(factory){
     File base=paths::roaming();
@@ -157,6 +177,22 @@ void PresetStore::refresh(){
     if(auto a=prefs["vocabulary"].getArray()){
         vocabulary.clear();for(auto& x:*a)vocabulary.add(x.toString());
     }
+    auto add=[&](var v,bool factory,File f,File dir){
+        PresetInfo item;
+        item.file=f;item.doc=v;item.factory=factory;
+        item.name=v["name"].toString();item.type=v["type"].toString();item.id=v["id"].toString();
+        item.folder=v["folder"].toString();item.description=v["description"].toString();
+        if(f!=File()&&item.folder.isEmpty()&&f.getParentDirectory()!=dir)
+            item.folder=f.getParentDirectory().getRelativePathFrom(dir).replaceCharacter('\\','/');
+        item.author=v["author"].toString();item.tags=v["tags"].toString();
+        auto flags=prefs.getProperty(keyFor(item),var());
+        item.favourite=flags.getProperty("favourite",v["favourite"]);
+        item.rating=jlimit(0,5,(int)flags.getProperty("rating",v["rating"]));
+        items.push_back(std::move(item));
+    };
+    // An explicit directory is only used by the authoring tools and fixtures.
+    if(factoryRoot==File())
+        for(const auto& doc:embeddedPresets())add(doc.clone(),true,{},{});
     for(bool factory:{true,false}){
         File dir=factory?factoryRoot:root;
         if(dir==File()||!dir.isDirectory())continue;
@@ -164,16 +200,7 @@ void PresetStore::refresh(){
             if(!cleanPath(f,dir))continue;
             auto v=read(f);
             if(migrate(v).failed())continue;
-            PresetInfo item;
-            item.file=f;item.doc=v;item.factory=factory;
-            item.name=v["name"].toString();item.type=v["type"].toString();item.id=v["id"].toString();
-            item.folder=v["folder"].toString();item.description=v["description"].toString();
-            if(item.folder.isEmpty()&&f.getParentDirectory()!=dir)item.folder=f.getParentDirectory().getRelativePathFrom(dir).replaceCharacter('\\','/');
-            item.author=v["author"].toString();item.tags=v["tags"].toString();
-            auto flags=prefs.getProperty(keyFor(item),var());
-            item.favourite=flags.getProperty("favourite",v["favourite"]);
-            item.rating=jlimit(0,5,(int)flags.getProperty("rating",v["rating"]));
-            items.push_back(item);
+            add(v,factory,f,dir);
         }
     }
     std::sort(items.begin(),items.end(),[](auto& a,auto& b){

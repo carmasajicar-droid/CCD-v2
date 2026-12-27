@@ -17,7 +17,7 @@ namespace {
 String ru(const char* x){return String::fromUTF8(x);}
 var obj(){return new DynamicObject;}
 void put(var& v,Identifier key,var value){v.getDynamicObject()->setProperty(key,value);}
-File initial(){return paths::local().getChildFile("Samples");}
+const File& initial(){return paths::defaultLibrary();}
 File database(const File& root){
  return paths::local().getChildFile(root==initial()?"Database":"Libraries/"+String::toHexString(root.getFullPathName().hashCode64()));
 }

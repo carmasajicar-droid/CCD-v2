@@ -71,7 +71,7 @@ bool sameMapping(const var& a,const var& b){
  return true;
 }
 }
-Presets::Presets(Processor& owner):store(File(String::fromUTF8(CCD_HOME)).getChildFile("Factory")),p(owner){
+Presets::Presets(Processor& owner):p(owner){
  strength=new AudioParameterFloat(ParameterID("presetAmount",1),"Preset Amount",
    NormalisableRange<float>(0.f,1.f),1.f,AudioParameterFloatAttributes()
      .withLabel("%").withStringFromValueFunction([](float f,int){return String(f*100.,1);})

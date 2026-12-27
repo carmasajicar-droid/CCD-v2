@@ -1,4 +1,6 @@
 #include "Processor.h"
+#include "DevicePhoto.h"
+#include "ResourceCheck.h"
 #include "Presets.h"
 #include "EditorStyle.h"
 #include <algorithm>
@@ -13,16 +15,6 @@ String noteName(int n){return MidiMessage::getMidiNoteName(n,true,true,4);}
 const StringArray typeIds{"Drums","Sampler","Synth","Percussion"};
 const StringArray typeNames{tr("Drums"),tr("Sampler"),tr("Synth"),tr("Percussion")};
 String typeLabel(String v){int i=typeIds.indexOf(v);return i>=0?typeNames[i]:v;}
-String photoPath(const Device& d){
- if(d.photo.isNotEmpty()&&File::isAbsolutePath(d.photo)&&File(d.photo).existsAsFile())return d.photo;
-#ifdef CCD_HOME
- auto directory=File(String::fromUTF8(CCD_HOME)).getChildFile("Photos");
- for(auto ext:{".jpg",".png",".jpeg"}){
-   auto f=directory.getChildFile(d.name+ext);if(f.existsAsFile())return f.getFullPathName();
- }
-#endif
- return {};
-}
 struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,AsyncUpdater{
  Processor& p;
  Style style;
@@ -43,8 +35,8 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
  std::unique_ptr<FileChooser> chooser;
  Rows machines,sounds;
  TextEditor deviceQuery,soundQuery;
- Image photo;
- String photoFile,kind,sizeFilter,decade,sortBy,cat;
+ DevicePhoto photo;
+ String kind,sizeFilter,decade,sortBy,cat;
  int tab=0,page=2,note=36,sound=-1,revision=-1,device=-2,held=-1,stars=0,target=136,modPage=0;
  bool favourites=false,recent=false,map=false,link=false,busOnly=false;
  Surface* pads=nullptr;
@@ -397,9 +389,8 @@ struct Board final:Component,DragAndDropContainer,FileDragAndDropTarget,Timer,As
      auto& d=p.devices[p.browsing];
      btn({526,153,42,34},tr("★"),[this]{auto& m=p.devices[p.browsing];m.favourite=!m.favourite;p.updateDevice(p.browsing);refresh();},d.favourite);
      combo({573,153,70,34},{tr("—"),tr("1 ★"),tr("2 ★"),tr("3 ★"),tr("4 ★"),tr("5 ★")},d.rating,[this](int v){p.devices[p.browsing].rating=v;p.updateDevice(p.browsing);refresh();});
-     const auto path=photoPath(d);
-     if(photoFile!=path){photoFile=path;photo=photoFile.isEmpty()?Image():ImageFileFormat::loadFrom(File(photoFile));}
-     if(photo.isValid())shapes.push_back([this](Graphics&g){style.parts.cached(g,F(721,70,170,134),"photoGlow",[](Graphics&gg,F r){halo(gg,r.reduced(31,13),chromeColour(0x720416));});g.setOpacity(1);g.drawImageWithin(photo,724,84,165,108,RectanglePlacement::centred);});
+     photo.update(d.name,d.photo);
+     if(photo.image.isValid())shapes.push_back([this](Graphics&g){style.parts.cached(g,F(721,70,170,134),"photoGlow",[](Graphics&gg,F r){halo(gg,r.reduced(31,13),chromeColour(0x720416));});g.setOpacity(1);g.drawImageWithin(photo.image,724,84,165,108,RectanglePlacement::centred);});
      else{
        area({724,84,165,108},bg);
        shapes.push_back([](Graphics&g){
@@ -839,5 +830,9 @@ struct Editor final:AudioProcessorEditor{
 };
 }
 namespace ccd {
-juce::AudioProcessorEditor* makeEditor(Processor& p){return new ui::Editor(p);}
+juce::AudioProcessorEditor* makeEditor(Processor& p){
+ auto editor=std::make_unique<ui::Editor>(p);
+ if(resourceCheckRequested())checkResources(editor->board);
+ return editor.release();
+}
 }

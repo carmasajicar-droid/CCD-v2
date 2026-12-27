@@ -210,6 +210,15 @@ int wmain(int argc,wchar_t**argv){
  p.prepareToPlay(44100,128);
  auto pump=[](int ms){MessageManager::getInstance()->runDispatchLoopUntil(ms);};
  pump(400);
+ if(argc==3&&String(argv[2])=="--check-ccd-resources"){
+   std::unique_ptr<AudioProcessorEditor> editor(p.createEditorIfNeeded());
+   if(!editor)return 91;
+   editor->setVisible(true);pump(200);editor.reset();
+   auto root=SystemStats::getEnvironmentVariable("CCD_V2_PROFILE_ROOT",{});
+   p.releaseResources();
+   return File::isAbsolutePath(root)&&File(root).getChildFile("result.txt")
+       .loadFileAsString().trimEnd().endsWith("PASS")?0:92;
+ }
  // Read only the embedded CCD component state in known FLP fixtures.
  // Does not instantiate Fruity Wrapper or try to remap its automation.
  if(argc>3&&String(argv[2])=="--fixture-state"){
