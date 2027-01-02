@@ -5,9 +5,9 @@
 <!-- CCD-STATS-BEGIN -->
 [![All release downloads](https://img.shields.io/github/downloads/carmasajicar-droid/CCD-v2/total?label=Downloads&style=for-the-badge&color=bd152b)](https://github.com/carmasajicar-droid/CCD-v2/releases) [![Latest release downloads](https://img.shields.io/github/downloads/carmasajicar-droid/CCD-v2/latest/total?label=Latest%20release&style=for-the-badge&color=bd152b)](https://github.com/carmasajicar-droid/CCD-v2/releases/latest)
 
-![Repository views, 14 days](https://img.shields.io/badge/Views%20%2814d%29-69-444444?style=for-the-badge) ![Unique visitors, 14 days](https://img.shields.io/badge/Visitors%20%2814d%29-2-444444?style=for-the-badge)
+![Repository views, 14 days](https://img.shields.io/badge/Views%20%2814d%29-166-444444?style=for-the-badge) ![Unique visitors, 14 days](https://img.shields.io/badge/Visitors%20%2814d%29-3-444444?style=for-the-badge)
 
-<sub>Загрузки файлов релизов обновляются автоматически; просмотры и уникальные посетители — данные GitHub Traffic за 14–27 декабря 2026 г., снимок от 28.12.2026. Скачивания не равны числу уникальных пользователей. [Статистика владельца](https://github.com/carmasajicar-droid/CCD-v2/graphs/traffic).</sub>
+<sub>Загрузки файлов релизов обновляются автоматически; просмотры и уникальные посетители — данные GitHub Traffic за 19 декабря 2026 – 1 января 2027 г., снимок от 02.01.2027. Скачивания не равны числу уникальных пользователей. [Статистика владельца](https://github.com/carmasajicar-droid/CCD-v2/graphs/traffic).</sub>
 <!-- CCD-STATS-END -->
 
 **Готовый ZIP · 36 МБ · бесплатно · без компиляции.** Внутри VST3, Standalone, три сменных скина, 155 встроенных заводских пресетов, 676 WAV в пяти наборах (Starter Kit, TR-909, COLX, KIWI, C-500r), инструкции и лицензии.
